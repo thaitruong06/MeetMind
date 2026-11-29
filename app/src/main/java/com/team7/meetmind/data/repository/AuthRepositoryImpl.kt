@@ -1,10 +1,16 @@
 package com.team7.meetmind.data.repository
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import java.io.ByteArrayOutputStream
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.SetOptions
 import com.team7.meetmind.core.suspendRunCatching
 import com.team7.meetmind.data.mapper.mapAuthFailure
@@ -18,6 +24,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 
@@ -48,7 +56,17 @@ class AuthRepositoryImpl(
     override fun observeSession(): Flow<SessionState> =
         combine(authState(), sessionUpdatesPaused) { user, paused -> user to paused }
             .filter { (_, paused) -> !paused }
-            .map { (user, _) -> user?.toDomainUser()?.let { SessionState.Authenticated(it) } ?: SessionState.Unauthenticated }
+            .flatMapLatest { (user, _) ->
+                if (user == null) flowOf(SessionState.Unauthenticated)
+                else firestore.collection("users").document(user.uid).addSnapshotListenerFlow()
+                    .map { snapshot ->
+                        val profileName = snapshot.getString("fullName")
+                        SessionState.Authenticated(user.toDomainUser(
+                            displayNameOverride = profileName,
+                            avatarBase64 = snapshot.getString("avatarBase64")
+                        ))
+                    }
+            }
             .distinctUntilChanged()
 
     override suspend fun login(email: String, password: String): Result<Unit> =
@@ -95,9 +113,46 @@ class AuthRepositoryImpl(
             auth.signOut() // xoá phiên ngay trên máy, không cần mạng
         }
 
-    private fun FirebaseUser.toDomainUser(): User = User(
+    override suspend fun updateAvatar(imageBytes: ByteArray): Result<Unit> = suspendRunCatching {
+        val user = auth.currentUser ?: error("Chưa đăng nhập")
+        val bitmap = BitmapFactory.decodeByteArray(imageBytes, 0, imageBytes.size)
+            ?: error("Ảnh không hợp lệ")
+        val scaled = bitmap.scaleWithin(192)
+        val bytes = ByteArrayOutputStream().use { output ->
+            scaled.compress(Bitmap.CompressFormat.JPEG, 82, output)
+            output.toByteArray()
+        }
+        if (scaled !== bitmap) scaled.recycle()
+        bitmap.recycle()
+        val encoded = Base64.encodeToString(bytes, Base64.NO_WRAP)
+        require(encoded.toByteArray(Charsets.UTF_8).size < 900_000) { "Ảnh vượt quá giới hạn lưu trữ" }
+        firestore.collection("users").document(user.uid)
+            .set(mapOf("avatarBase64" to encoded), SetOptions.merge()).await()
+        Unit
+    }.mapAuthFailure()
+
+    private fun FirebaseUser.toDomainUser(
+        displayNameOverride: String? = displayName,
+        avatarBase64: String? = null
+    ): User = User(
         id = uid,
         email = email.orEmpty(),
-        displayName = displayName
+        displayName = displayNameOverride ?: displayName,
+        avatarBase64 = avatarBase64
     )
+
+    private fun Bitmap.scaleWithin(maxSize: Int): Bitmap {
+        val factor = minOf(1f, maxSize.toFloat() / maxOf(width, height))
+        if (factor == 1f) return this
+        return Bitmap.createScaledBitmap(this, (width * factor).toInt().coerceAtLeast(1),
+            (height * factor).toInt().coerceAtLeast(1), true)
+    }
+
+    private fun DocumentReference.addSnapshotListenerFlow(): Flow<DocumentSnapshot> = callbackFlow {
+        val registration = addSnapshotListener { snapshot, error ->
+            if (error != null) close(error)
+            else if (snapshot != null) trySend(snapshot)
+        }
+        awaitClose { registration.remove() }
+    }
 }

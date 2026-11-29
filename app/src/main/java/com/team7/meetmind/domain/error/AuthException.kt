@@ -8,8 +8,10 @@ sealed class AuthException(message: String? = null, cause: Throwable? = null) : 
     // --- Lỗi kiểm tra dữ liệu nhập (xảy ra ngay trên máy, chưa gọi mạng) ---
     class InvalidEmail : AuthException()
     class EmptyName : AuthException()
+    class InvalidNameLength : AuthException()
     class EmptyPassword : AuthException()
     class PasswordTooShort(val minLength: Int) : AuthException()
+    class PasswordPolicyViolation(val violations: Set<com.team7.meetmind.domain.usecase.auth.PasswordViolation>) : AuthException()
     class PasswordMismatch : AuthException()
 
     // --- Lỗi do Firebase Authentication trả về ---

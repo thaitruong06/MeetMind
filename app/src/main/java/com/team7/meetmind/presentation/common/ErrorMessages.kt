@@ -10,8 +10,10 @@ private const val NETWORK_MESSAGE = "Lỗi kết nối mạng, vui lòng kiểm 
 fun Throwable.toUserMessage(): String = when (this) {
     is AuthException.InvalidEmail -> "Email không hợp lệ"
     is AuthException.EmptyName -> "Vui lòng nhập họ tên"
+    is AuthException.InvalidNameLength -> "Họ tên cần từ 2 đến 60 ký tự"
     is AuthException.EmptyPassword -> "Vui lòng nhập mật khẩu"
     is AuthException.PasswordTooShort -> "Mật khẩu cần tối thiểu $minLength ký tự"
+    is AuthException.PasswordPolicyViolation -> "Mật khẩu chưa đạt: " + violations.joinToString(", ") { it.toPasswordRequirement() }
     is AuthException.PasswordMismatch -> "Mật khẩu nhập lại không khớp"
     is AuthException.InvalidCredentials -> "Email hoặc mật khẩu không đúng"
     is AuthException.EmailAlreadyRegistered -> "Email này đã được đăng ký"
@@ -31,4 +33,15 @@ fun Throwable.toUserMessage(): String = when (this) {
             "Đã xảy ra lỗi: ${message?.lineSequence()?.firstOrNull() ?: "không rõ nguyên nhân"}"
         }
     }
+}
+
+private fun com.team7.meetmind.domain.usecase.auth.PasswordViolation.toPasswordRequirement(): String = when (this) {
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.TOO_SHORT -> "ít nhất 8 ký tự"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.TOO_LONG -> "không quá 64 ký tự"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.MISSING_UPPERCASE -> "chữ hoa"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.MISSING_LOWERCASE -> "chữ thường"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.MISSING_DIGIT -> "chữ số"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.MISSING_SPECIAL -> "ký tự đặc biệt"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.CONTAINS_EMAIL_PREFIX -> "không chứa tên email"
+    com.team7.meetmind.domain.usecase.auth.PasswordViolation.COMMON_PASSWORD -> "không phải mật khẩu phổ biến"
 }

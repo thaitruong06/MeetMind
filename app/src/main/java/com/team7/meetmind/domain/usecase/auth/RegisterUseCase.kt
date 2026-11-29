@@ -2,6 +2,7 @@ package com.team7.meetmind.domain.usecase.auth
 
 import com.team7.meetmind.domain.error.AuthException
 import com.team7.meetmind.domain.repository.AuthRepository
+import java.text.Normalizer
 
 class RegisterUseCase(private val authRepository: AuthRepository) {
     suspend operator fun invoke(
@@ -10,15 +11,17 @@ class RegisterUseCase(private val authRepository: AuthRepository) {
         password: String,
         confirmPassword: String
     ): Result<Unit> {
+        val normalizedName = Normalizer.normalize(name.trim(), Normalizer.Form.NFC)
         val error: AuthException? = when {
-            name.isBlank() -> AuthException.EmptyName()
+            normalizedName.isBlank() -> AuthException.EmptyName()
+            normalizedName.length !in 2..60 -> AuthException.InvalidNameLength()
             !AuthValidation.isValidEmail(email) -> AuthException.InvalidEmail()
-            password.length < AuthValidation.MIN_PASSWORD_LENGTH ->
-                AuthException.PasswordTooShort(AuthValidation.MIN_PASSWORD_LENGTH)
+            !PasswordPolicy.assess(password, email).isValid ->
+                AuthException.PasswordPolicyViolation(PasswordPolicy.assess(password, email).violations)
             password != confirmPassword -> AuthException.PasswordMismatch()
             else -> null
         }
         if (error != null) return Result.failure(error)
-        return authRepository.register(name.trim(), email.trim(), password)
+        return authRepository.register(normalizedName, email.trim(), password)
     }
 }

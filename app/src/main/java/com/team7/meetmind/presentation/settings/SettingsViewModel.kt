@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.SessionState
 import com.team7.meetmind.domain.usecase.auth.LogoutUseCase
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
+import com.team7.meetmind.domain.repository.AuthRepository
 import com.team7.meetmind.presentation.theme.ThemeMode
 import com.team7.meetmind.presentation.theme.ThemePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,12 +18,16 @@ data class SettingsUiState(
     val userLabel: String = "Tài khoản",
     val cloudSyncEnabled: Boolean = true,
     val isLoggingOut: Boolean = false,
+    val avatarBase64: String? = null,
+    val isUpdatingAvatar: Boolean = false,
+    val message: String? = null,
     val themeMode: ThemeMode = ThemeMode.SYSTEM
 )
 
 class SettingsViewModel(
     observeSession: ObserveSessionUseCase,
     private val logoutUseCase: LogoutUseCase,
+    private val authRepository: AuthRepository,
     private val themePreferences: ThemePreferences
 ) : ViewModel() {
 
@@ -34,7 +39,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             observeSession().collect { session ->
                 if (session is SessionState.Authenticated) {
-                    _uiState.update { it.copy(userLabel = session.user.label) }
+                    _uiState.update { it.copy(userLabel = session.user.label, avatarBase64 = session.user.avatarBase64) }
                 }
             }
         }
@@ -43,6 +48,21 @@ class SettingsViewModel(
     fun onThemeModeChange(mode: ThemeMode) {
         viewModelScope.launch { themePreferences.setMode(mode) }
     }
+
+    fun onAvatarSelected(bytes: ByteArray) {
+        if (_uiState.value.isUpdatingAvatar) return
+        _uiState.update { it.copy(isUpdatingAvatar = true, message = null) }
+        viewModelScope.launch {
+            authRepository.updateAvatar(bytes).fold(
+                onSuccess = { _uiState.update { it.copy(isUpdatingAvatar = false, message = "Đã cập nhật ảnh đại diện") } },
+                onFailure = { error -> _uiState.update { it.copy(isUpdatingAvatar = false, message = error.message ?: "Không thể cập nhật ảnh") } }
+            )
+        }
+    }
+
+    fun onAvatarSelectionCancelled() { _uiState.update { it.copy(message = "Bạn chưa chọn ảnh đại diện") } }
+    fun onAvatarReadFailed(message: String) { _uiState.update { it.copy(message = message) } }
+    fun clearMessage() { _uiState.update { it.copy(message = null) } }
 
     /** TODO: lưu lựa chọn này vào DataStore khi làm tính năng đồng bộ Cloud. */
     fun onCloudSyncChange(enabled: Boolean) {

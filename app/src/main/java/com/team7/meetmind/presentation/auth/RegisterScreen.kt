@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.team7.meetmind.presentation.auth.components.GradientAuthButton
@@ -39,6 +40,8 @@ import com.team7.meetmind.presentation.auth.components.MeetMindTextField
 import com.team7.meetmind.presentation.auth.components.clickableNoRipple
 import com.team7.meetmind.presentation.theme.SignalAmber
 import com.team7.meetmind.presentation.theme.TextMuted
+import com.team7.meetmind.domain.usecase.auth.PasswordPolicy
+import com.team7.meetmind.domain.usecase.auth.PasswordViolation
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -90,6 +93,7 @@ fun RegisterScreen(
                 value = name,
                 onValueChange = { name = it },
                 label = "Họ và tên",
+                capitalization = KeyboardCapitalization.Words,
                 leadingIcon = { Icon(Icons.Filled.Person, contentDescription = null, tint = TextMuted) }
             )
             Spacer(Modifier.height(16.dp))
@@ -104,10 +108,11 @@ fun RegisterScreen(
             MeetMindTextField(
                 value = password,
                 onValueChange = { password = it },
-                label = "Mật khẩu (tối thiểu 6 ký tự)",
+                label = "Mật khẩu (8–64 ký tự)",
                 isPassword = true,
                 leadingIcon = { Icon(Icons.Filled.Lock, contentDescription = null, tint = TextMuted) }
             )
+            PasswordRequirements(password, email)
             Spacer(Modifier.height(16.dp))
             MeetMindTextField(
                 value = confirmPassword,
@@ -137,4 +142,24 @@ fun RegisterScreen(
             Spacer(Modifier.height(40.dp))
         }
     }
+}
+
+@Composable
+private fun PasswordRequirements(password: String, email: String) {
+    if (password.isEmpty()) return
+    val assessment = PasswordPolicy.assess(password, email)
+    val requirements = listOf(
+        PasswordViolation.TOO_SHORT to "Từ 8 ký tự", PasswordViolation.TOO_LONG to "Không quá 64 ký tự",
+        PasswordViolation.MISSING_UPPERCASE to "Có chữ hoa", PasswordViolation.MISSING_LOWERCASE to "Có chữ thường",
+        PasswordViolation.MISSING_DIGIT to "Có chữ số", PasswordViolation.MISSING_SPECIAL to "Có ký tự đặc biệt",
+        PasswordViolation.CONTAINS_EMAIL_PREFIX to "Không chứa phần trước @ của email", PasswordViolation.COMMON_PASSWORD to "Không dùng mật khẩu phổ biến"
+    )
+    val color = when (assessment.strength) { 2 -> MaterialTheme.colorScheme.primary; 1 -> SignalAmber; else -> MaterialTheme.colorScheme.error }
+    Text("Độ mạnh: ${listOf("Yếu", "Trung bình", "Mạnh")[assessment.strength]}", color = color, style = MaterialTheme.typography.labelLarge)
+    androidx.compose.material3.LinearProgressIndicator(progress = { (assessment.strength + 1) / 3f }, modifier = Modifier.fillMaxWidth(), color = color)
+    requirements.forEach { (rule, label) ->
+        val passed = rule !in assessment.violations
+        Text("${if (passed) "✓" else "•"} $label", color = if (passed) MaterialTheme.colorScheme.primary else TextMuted, style = MaterialTheme.typography.bodySmall)
+    }
+    Spacer(Modifier.height(12.dp))
 }
