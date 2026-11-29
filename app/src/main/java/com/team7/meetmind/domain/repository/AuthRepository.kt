@@ -15,4 +15,6 @@ interface AuthRepository {
     suspend fun sendPasswordResetEmail(email: String): Result<Unit>
 
     suspend fun logout(): Result<Unit>
+
+    suspend fun updateAvatar(imageBytes: ByteArray): Result<Unit>
 }

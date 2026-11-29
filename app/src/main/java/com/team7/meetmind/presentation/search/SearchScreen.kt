@@ -20,6 +20,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -39,6 +42,7 @@ fun SearchScreen(
     viewModel: SearchViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var query by remember { mutableStateOf(uiState.query) }
 
     Scaffold { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
@@ -49,8 +53,11 @@ fun SearchScreen(
                 }
                 Spacer(Modifier.width(4.dp))
                 MeetMindTextField(
-                    value = uiState.query,
-                    onValueChange = viewModel::onQueryChange,
+                    value = query,
+                    onValueChange = { value ->
+                        query = value
+                        viewModel.onQueryChange(value)
+                    },
                     label = "Tìm cuộc họp, từ khóa, thẻ tag...",
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextMuted) },
                     modifier = Modifier.weight(1f)

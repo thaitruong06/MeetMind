@@ -3,7 +3,8 @@ package com.team7.meetmind.domain.model
 data class User(
     val id: String,
     val email: String,
-    val displayName: String?
+    val displayName: String?,
+    val avatarBase64: String? = null
 ) {
     /** Tên hiển thị; nếu chưa đặt tên thì dùng email. */
     val label: String
