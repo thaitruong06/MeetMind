@@ -21,6 +21,7 @@ import com.team7.meetmind.presentation.folders.FoldersScreen
 import com.team7.meetmind.presentation.home.HomeScreen
 import com.team7.meetmind.presentation.meetingdetail.MeetingDetailScreen
 import com.team7.meetmind.presentation.recording.RecordingScreen
+import com.team7.meetmind.presentation.recordings.RecordingsScreen
 import com.team7.meetmind.presentation.search.SearchScreen
 import com.team7.meetmind.presentation.session.SessionViewModel
 import com.team7.meetmind.presentation.session.SplashScreen
@@ -106,6 +107,9 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
                 onFolderClick = { /* TODO: lọc danh sách cuộc họp theo thư mục */ }
             )
         }
+        composable(Routes.RECORDINGS) {
+            RecordingsScreen(onNavigate = navigateToTab, onRecordClick = { navController.navigate(Routes.RECORDING) })
+        }
         composable(Routes.CALENDAR) {
             CalendarScreen(
                 onNavigate = navigateToTab,
@@ -122,8 +126,17 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
         // ---------- Toàn màn hình, không có thanh điều hướng dưới ----------
         composable(Routes.RECORDING) {
             RecordingScreen(
-                onStop = { navController.popBackStack() },
-                onBack = { navController.popBackStack() }
+                onStop = { result ->
+                    navController.previousBackStackEntry?.savedStateHandle?.apply {
+                        set("recording_meeting_id", result.meetingId)
+                        set("recording_file_name", result.fileName)
+                        set("recording_local_file_path", result.localFilePath)
+                        set("recording_duration_seconds", result.durationSeconds)
+                        set("recording_file_size_bytes", result.fileSizeBytes)
+                    }
+                    navController.popBackStack()
+                },
+                onExit = { navController.popBackStack() }
             )
         }
         composable(Routes.SEARCH) {

@@ -20,6 +20,7 @@ fun Throwable.toUserMessage(): String = when (this) {
     is AuthException.AccountDisabled -> "Tài khoản này đã bị vô hiệu hoá"
     is AuthException.NotSignedIn -> "Phiên đăng nhập đã hết, vui lòng đăng nhập lại"
     is AuthException.WeakPassword -> "Mật khẩu quá yếu, vui lòng chọn mật khẩu mạnh hơn"
+    is AuthException.GoogleConfiguration -> "Đăng nhập Google chưa được cấu hình đúng. Hãy kiểm tra SHA-1 và bật Google trong Firebase Authentication."
     is AuthException.RateLimited -> "Bạn thao tác quá nhanh, vui lòng thử lại sau ít phút"
     is AuthException.Network, is DataException.Network -> NETWORK_MESSAGE
     is DataException.PermissionDenied -> "Bạn không có quyền truy cập dữ liệu này"

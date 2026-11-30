@@ -2,15 +2,25 @@ package com.team7.meetmind.di
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import androidx.room.Room
+import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
+import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
+import com.team7.meetmind.data.repository.SavedRecordingRepositoryImpl
+import com.team7.meetmind.data.recording.RecordingRepositoryImpl
 import com.team7.meetmind.data.repository.AuthRepositoryImpl
 import com.team7.meetmind.data.repository.MeetingRepositoryImpl
 import com.team7.meetmind.domain.repository.AuthRepository
 import com.team7.meetmind.domain.repository.MeetingRepository
+import com.team7.meetmind.domain.repository.FlashcardRepository
+import com.team7.meetmind.domain.repository.SavedRecordingRepository
+import com.team7.meetmind.domain.repository.RecordingRepository
 import com.team7.meetmind.domain.usecase.auth.LoginUseCase
+import com.team7.meetmind.domain.usecase.auth.GoogleLoginUseCase
 import com.team7.meetmind.domain.usecase.auth.LogoutUseCase
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
 import com.team7.meetmind.domain.usecase.auth.RegisterUseCase
 import com.team7.meetmind.domain.usecase.auth.SendPasswordResetEmailUseCase
+import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
@@ -25,6 +35,7 @@ import com.team7.meetmind.presentation.folders.FoldersViewModel
 import com.team7.meetmind.presentation.home.HomeViewModel
 import com.team7.meetmind.presentation.meetingdetail.MeetingDetailViewModel
 import com.team7.meetmind.presentation.recording.RecordingViewModel
+import com.team7.meetmind.presentation.recordings.RecordingsViewModel
 import com.team7.meetmind.presentation.search.SearchViewModel
 import com.team7.meetmind.presentation.session.SessionViewModel
 import com.team7.meetmind.presentation.settings.SettingsViewModel
@@ -39,17 +50,25 @@ val dataModule = module {
     single { ThemePreferences(androidContext()) }
     single { FirebaseAuth.getInstance() }
     single { FirebaseFirestore.getInstance() }
+    single { Room.databaseBuilder(androidContext(), FlashcardDatabase::class.java, "meetmind_flashcards.db").build() }
+    single { get<FlashcardDatabase>().deckDao() }
+    single { get<FlashcardDatabase>().cardDao() }
     single<AuthRepository> { AuthRepositoryImpl(get(), get()) }
     single<MeetingRepository> { MeetingRepositoryImpl(get(), get()) }
+    single<FlashcardRepository> { FlashcardRepositoryImpl(get(), get()) }
+    single<RecordingRepository> { RecordingRepositoryImpl(androidContext()) }
+    single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
 
 /** Tầng domain: mỗi use case một lớp nhỏ, tạo mới khi cần (factory). */
 val domainModule = module {
     factoryOf(::LoginUseCase)
+    factoryOf(::GoogleLoginUseCase)
     factoryOf(::RegisterUseCase)
     factoryOf(::LogoutUseCase)
     factoryOf(::ObserveSessionUseCase)
     factoryOf(::SendPasswordResetEmailUseCase)
+    factoryOf(::ManageSavedRecordingsUseCase)
 
     factoryOf(::GetMeetingsUseCase)
     factoryOf(::GetMeetingDetailUseCase)
@@ -67,6 +86,7 @@ val presentationModule = module {
     viewModelOf(::ForgotPasswordViewModel)
     viewModelOf(::HomeViewModel)
     viewModelOf(::RecordingViewModel)
+    viewModelOf(::RecordingsViewModel)
     viewModelOf(::MeetingDetailViewModel) // nhận meetingId qua parametersOf(...)
     viewModelOf(::FoldersViewModel)
     viewModelOf(::SearchViewModel)

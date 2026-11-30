@@ -3,6 +3,7 @@ package com.team7.meetmind.presentation.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.usecase.auth.LoginUseCase
+import com.team7.meetmind.domain.usecase.auth.GoogleLoginUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,7 +17,8 @@ data class LoginUiState(
 )
 
 class LoginViewModel(
-    private val loginUseCase: LoginUseCase
+    private val loginUseCase: LoginUseCase,
+    private val googleLoginUseCase: GoogleLoginUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LoginUiState())
@@ -39,5 +41,16 @@ class LoginViewModel(
 
     fun onErrorShown() {
         _uiState.update { it.copy(errorMessage = null) }
+    }
+
+    fun onGoogleSignInStarted() { _uiState.update { it.copy(isLoading = true, errorMessage = null) } }
+    fun onGoogleSignInCancelled() { _uiState.update { it.copy(isLoading = false) } }
+    fun onGoogleSignInError(message: String) { _uiState.update { it.copy(isLoading = false, errorMessage = message) } }
+    fun onGoogleIdToken(token: String) {
+        viewModelScope.launch {
+            googleLoginUseCase(token)
+                .onSuccess { _uiState.update { it.copy(isLoading = false) } }
+                .onFailure { error -> _uiState.update { it.copy(isLoading = false, errorMessage = error.toUserMessage()) } }
+        }
     }
 }

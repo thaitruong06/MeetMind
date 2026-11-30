@@ -12,7 +12,20 @@
           "package_name": "com.team7.meetmind"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "1036642798486-k4rr1n8bru9q427hk6ga943i5dp9j3sj.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.team7.meetmind",
+            "certificate_hash": "40574f9b9cac8078b4f3495a03b0f7e8e04e4413"
+          }
+        },
+        {
+          "client_id": "1036642798486-b4g2iaiquaf49s1mosfdvo87a0oco9sj.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyDsYhrVmui-sH05CdOcpbG6QuVIiiWCOIA"
@@ -20,7 +33,12 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "1036642798486-b4g2iaiquaf49s1mosfdvo87a0oco9sj.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
         }
       }
     }

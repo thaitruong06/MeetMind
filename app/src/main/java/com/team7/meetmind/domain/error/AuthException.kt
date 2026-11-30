@@ -19,6 +19,7 @@ sealed class AuthException(message: String? = null, cause: Throwable? = null) : 
     class EmailAlreadyRegistered : AuthException()
     class AccountDisabled : AuthException()
     class WeakPassword : AuthException()
+    class GoogleConfiguration : AuthException()
     class RateLimited : AuthException()
     class Network(cause: Throwable?) : AuthException(cause = cause)
 
