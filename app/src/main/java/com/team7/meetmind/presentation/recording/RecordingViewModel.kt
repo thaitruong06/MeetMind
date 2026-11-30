@@ -2,48 +2,61 @@ package com.team7.meetmind.presentation.recording
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
+import com.team7.meetmind.domain.model.RecordingResult
+import com.team7.meetmind.domain.repository.RecordingRepository
+import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 data class RecordingUiState(
     val elapsedSeconds: Int = 0,
-    val isPaused: Boolean = false
+    val isPaused: Boolean = false,
+    val isRecording: Boolean = false,
+    val amplitudes: List<Float> = emptyList(),
+    val errorMessage: String? = null,
+    val result: RecordingResult? = null,
+    val isSavingMetadata: Boolean = false
 )
 
-/**
- * Hiện mới chỉ mô phỏng đồng hồ. Khi làm Giai đoạn 4: thêm RecordingRepository (AudioRecord,
- * Foreground Service) + use case StartRecording/StopRecording/StreamTranscript vào đây.
- */
-class RecordingViewModel : ViewModel() {
-
+class RecordingViewModel(
+    private val recordingRepository: RecordingRepository,
+    private val manageSavedRecordings: ManageSavedRecordingsUseCase
+) : ViewModel() {
     private val _uiState = MutableStateFlow(RecordingUiState())
     val uiState: StateFlow<RecordingUiState> = _uiState.asStateFlow()
 
-    private var timerJob: Job? = null
-
     init {
-        startTimer()
-    }
-
-    fun onTogglePause() {
-        val nowPaused = !_uiState.value.isPaused
-        _uiState.update { it.copy(isPaused = nowPaused) }
-        if (nowPaused) timerJob?.cancel() else startTimer()
-    }
-
-    private fun startTimer() {
-        timerJob?.cancel()
-        timerJob = viewModelScope.launch {
-            while (isActive) {
-                delay(1000)
-                _uiState.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
+        viewModelScope.launch {
+            recordingRepository.session.collect { session ->
+                val completedResult = session.result
+                _uiState.update { it.copy(
+                    elapsedSeconds = session.elapsedSeconds,
+                    isPaused = session.isPaused,
+                    isRecording = session.isRecording,
+                    amplitudes = session.amplitudes,
+                    errorMessage = session.errorMessage,
+                    result = it.result,
+                    isSavingMetadata = completedResult != null && it.result == null
+                ) }
+                if (completedResult != null && _uiState.value.result == null) {
+                    runCatching { manageSavedRecordings.save(completedResult) }
+                        .onSuccess { _uiState.update { it.copy(result = completedResult, isSavingMetadata = false) } }
+                        .onFailure { e -> _uiState.update { it.copy(result = completedResult, isSavingMetadata = false, errorMessage = e.message ?: "Không lưu được thông tin bản ghi") } }
+                }
             }
         }
     }
+
+    fun startRecording() {
+        runCatching { recordingRepository.start() }
+            .onFailure { error -> _uiState.update { it.copy(errorMessage = error.localizedMessage ?: "Không thể khởi động dịch vụ ghi âm") } }
+    }
+
+    fun onPermissionDenied() { _uiState.update { it.copy(errorMessage = "Cần cấp quyền microphone để ghi âm") } }
+    fun onTogglePause() { if (_uiState.value.isRecording) recordingRepository.pauseOrResume() }
+    fun onStop() { recordingRepository.stop() }
 }

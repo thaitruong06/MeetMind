@@ -128,6 +128,14 @@ fun RegisterScreen(
                 enabled = !uiState.isLoading,
                 onClick = { viewModel.onRegisterClick(name, email, password, confirmPassword) }
             )
+            Spacer(Modifier.height(12.dp))
+            GoogleSignInButton(
+                loading = uiState.isLoading,
+                onLoading = viewModel::onGoogleSignInStarted,
+                onToken = viewModel::onGoogleIdToken,
+                onCancelled = viewModel::onGoogleSignInCancelled,
+                onError = viewModel::onGoogleSignInError
+            )
             Spacer(Modifier.height(28.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                 Text("Đã có tài khoản? ", color = TextMuted, style = MaterialTheme.typography.bodyMedium)

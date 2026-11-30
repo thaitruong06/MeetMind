@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.LibraryMusic
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +64,7 @@ fun MeetMindBottomBar(
                 BottomNavIcon(Icons.Filled.Home, "Trang chủ", currentRoute == Routes.HOME) { onNavigate(Routes.HOME) }
                 BottomNavIcon(Icons.Filled.Folder, "Thư mục", currentRoute == Routes.FOLDERS) { onNavigate(Routes.FOLDERS) }
                 Spacer(modifier = Modifier.weight(1f))
+                BottomNavIcon(Icons.Filled.LibraryMusic, "File ghi âm", currentRoute == Routes.RECORDINGS) { onNavigate(Routes.RECORDINGS) }
                 BottomNavIcon(Icons.Filled.CalendarMonth, "Lịch", currentRoute == Routes.CALENDAR) { onNavigate(Routes.CALENDAR) }
                 BottomNavIcon(Icons.Filled.Settings, "Cài đặt", currentRoute == Routes.SETTINGS) { onNavigate(Routes.SETTINGS) }
             }

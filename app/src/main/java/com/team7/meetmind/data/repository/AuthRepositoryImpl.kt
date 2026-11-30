@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.util.Base64
 import java.io.ByteArrayOutputStream
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FieldValue
@@ -72,6 +73,24 @@ class AuthRepositoryImpl(
     override suspend fun login(email: String, password: String): Result<Unit> =
         suspendRunCatching {
             auth.signInWithEmailAndPassword(email, password).await()
+            Unit
+        }.mapAuthFailure()
+
+    override suspend fun loginWithGoogle(idToken: String): Result<Unit> =
+        suspendRunCatching {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val user = auth.signInWithCredential(credential).await().user
+                ?: error("Firebase không trả về tài khoản Google")
+            val profile = firestore.collection("users").document(user.uid)
+            val existing = profile.get().await()
+            val data = mutableMapOf<String, Any?>(
+                "email" to user.email,
+                "fullName" to (user.displayName ?: user.email?.substringBefore('@').orEmpty())
+            )
+            if (!existing.exists() || !existing.contains("createdAt")) {
+                data["createdAt"] = FieldValue.serverTimestamp()
+            }
+            profile.set(data, SetOptions.merge()).await()
             Unit
         }.mapAuthFailure()
 

@@ -25,6 +25,7 @@ internal fun Throwable.toAuthException(): AuthException {
         chain.any { (it is FirebaseNetworkException) || (it is IOException) } -> AuthException.Network(this)
         firebaseAuth?.errorCode == "ERROR_USER_DISABLED" -> AuthException.AccountDisabled()
         firebaseAuth?.errorCode == "ERROR_INVALID_EMAIL" -> AuthException.InvalidEmail()
+        firebaseAuth?.errorCode in setOf("ERROR_APP_NOT_AUTHORIZED", "ERROR_INVALID_API_KEY") -> AuthException.GoogleConfiguration()
         // Sai mật khẩu, email chưa đăng ký, thông tin không hợp lệ: Firebase gộp chung để chống dò email.
         chain.any { (it is FirebaseAuthInvalidCredentialsException) || (it is FirebaseAuthInvalidUserException) } ->
             AuthException.InvalidCredentials()

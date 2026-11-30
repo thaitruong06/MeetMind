@@ -11,6 +11,7 @@ object Routes {
     const val SETTINGS = "settings"
 
     const val RECORDING = "recording"
+    const val RECORDINGS = "recordings"
     const val SEARCH = "search"
 
     const val MEETING_DETAIL = "meeting_detail/{meetingId}"
