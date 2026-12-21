@@ -1,9 +1,19 @@
 package com.team7.meetmind.presentation.auth
 
 import android.app.Activity
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
@@ -11,7 +21,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.team7.meetmind.R
-import com.team7.meetmind.presentation.auth.components.GradientAuthButton
+import com.team7.meetmind.presentation.auth.components.SecondaryOutlinedButton
 import kotlinx.coroutines.launch
 
 @Composable
@@ -24,13 +34,28 @@ fun GoogleSignInButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    GradientAuthButton(
+    SecondaryOutlinedButton(
         text = "Tiếp tục với Google",
         loading = loading,
         enabled = !loading,
+        leadingContent = {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = "G",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+        },
         onClick = {
             val activity = context as? Activity
-            if (activity == null) { onError("Không thể mở đăng nhập Google từ màn hình hiện tại"); return@GradientAuthButton }
+            if (activity == null) { onError("Không thể mở đăng nhập Google từ màn hình hiện tại"); return@SecondaryOutlinedButton }
             onLoading()
             scope.launch {
                 try {

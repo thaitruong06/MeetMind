@@ -1,8 +1,11 @@
 package com.team7.meetmind.presentation.common
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -14,81 +17,134 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.team7.meetmind.presentation.model.MeetingUi
-import com.team7.meetmind.presentation.theme.InkBackground
-import com.team7.meetmind.presentation.theme.InkSurface
-import com.team7.meetmind.presentation.theme.InkSurfaceElevated
-import com.team7.meetmind.presentation.theme.SignalAmber
-import com.team7.meetmind.presentation.theme.TextFaint
-import com.team7.meetmind.presentation.theme.TextMuted
-import com.team7.meetmind.presentation.theme.TextPrimary
+import com.team7.meetmind.presentation.theme.MeetMindMotion
+import com.team7.meetmind.presentation.theme.MeetMindSpacing
 
 @Composable
 fun MeetingCard(meeting: MeetingUi, onClick: () -> Unit) {
-    Column(
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = MeetMindMotion.spatialFloatSpring(),
+        label = "meetingCardScale"
+    )
+
+    Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(InkSurface)
-            .clickable(onClick = onClick)
-            .padding(16.dp)
+            .graphicsLayer {
+                scaleX = scale
+                scaleY = scale
+            }
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(meeting.folderColor)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(meeting.folder, style = MaterialTheme.typography.bodyMedium, color = TextMuted)
-            Spacer(Modifier.weight(1f))
-            Text(meeting.dateLabel, style = MaterialTheme.typography.bodyMedium, color = TextFaint)
-        }
-        Spacer(Modifier.height(10.dp))
-        Text(
-            meeting.title,
-            style = MaterialTheme.typography.titleMedium,
-            color = TextPrimary,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(6.dp))
-        Text(
-            meeting.summary.ifBlank { "Chưa có tóm tắt" },
-            style = MaterialTheme.typography.bodyMedium,
-            color = TextMuted,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(Modifier.height(12.dp))
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ParticipantStack(meeting.participants)
-            Spacer(Modifier.width(10.dp))
-            Text(meeting.durationLabel, style = MaterialTheme.typography.bodyMedium, color = TextFaint)
-            Spacer(Modifier.weight(1f))
-            if (meeting.pendingActionItems > 0) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(SignalAmber.copy(alpha = 0.15f))
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
+        Column(modifier = Modifier.padding(MeetMindSpacing.cardPadding)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = CircleShape,
+                    color = meeting.folderColor.copy(alpha = 0.14f)
                 ) {
-                    Text(
-                        "${meeting.pendingActionItems} việc cần làm",
-                        color = SignalAmber,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp)
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .clip(CircleShape)
+                                .background(meeting.folderColor)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = meeting.folder,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    text = meeting.dateLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Spacer(Modifier.height(MeetMindSpacing.sm))
+
+            Text(
+                text = meeting.title,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(Modifier.height(MeetMindSpacing.xxs))
+
+            Text(
+                text = meeting.summary.ifBlank { "Chưa có tóm tắt" },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Spacer(Modifier.height(MeetMindSpacing.md))
+
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ParticipantStack(meeting.participants)
+                if (meeting.participants.isNotEmpty()) {
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
+                }
+                Icon(
+                    imageVector = Icons.Outlined.Schedule,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(Modifier.width(MeetMindSpacing.xxs))
+                Text(
+                    text = meeting.durationLabel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.weight(1f))
+                if (meeting.pendingActionItems > 0) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.tertiaryContainer
+                    ) {
+                        Text(
+                            text = "${meeting.pendingActionItems} việc cần làm",
+                            color = MaterialTheme.colorScheme.onTertiaryContainer,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
         }
@@ -97,18 +153,24 @@ fun MeetingCard(meeting: MeetingUi, onClick: () -> Unit) {
 
 @Composable
 fun ParticipantStack(participants: List<String>) {
-    Row {
-        participants.take(3).forEachIndexed { index, initials ->
+    val visible = participants.take(3)
+    if (visible.isEmpty()) return
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        visible.forEachIndexed { index, initials ->
             Box(
                 modifier = Modifier
                     .offset(x = (-6 * index).dp)
-                    .size(26.dp)
+                    .size(28.dp)
                     .clip(CircleShape)
-                    .background(InkSurfaceElevated)
-                    .border(1.dp, InkBackground, CircleShape),
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .border(2.dp, MaterialTheme.colorScheme.surfaceContainerLow, CircleShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(initials, style = MaterialTheme.typography.bodyMedium.copy(fontSize = 10.sp), color = TextPrimary)
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.team7.meetmind.presentation.meetingdetail
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -16,18 +19,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.IosShare
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,28 +46,28 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.team7.meetmind.presentation.auth.components.clickableNoRipple
+import com.team7.meetmind.presentation.common.EmptyView
 import com.team7.meetmind.presentation.common.ErrorView
 import com.team7.meetmind.presentation.common.LoadingView
+import com.team7.meetmind.presentation.common.MeetMindTopBar
 import com.team7.meetmind.presentation.common.ParticipantStack
 import com.team7.meetmind.presentation.model.ActionItemUi
 import com.team7.meetmind.presentation.model.MeetingDetailUi
 import com.team7.meetmind.presentation.model.TranscriptLineUi
-import com.team7.meetmind.presentation.theme.InkSurface
-import com.team7.meetmind.presentation.theme.InkSurfaceElevated
+import com.team7.meetmind.presentation.theme.MeetMindMotion
+import com.team7.meetmind.presentation.theme.MeetMindSpacing
 import com.team7.meetmind.presentation.theme.SignalAmber
 import com.team7.meetmind.presentation.theme.SignalCoral
 import com.team7.meetmind.presentation.theme.SignalViolet
 import com.team7.meetmind.presentation.theme.StateSuccess
-import com.team7.meetmind.presentation.theme.TextFaint
-import com.team7.meetmind.presentation.theme.TextMuted
-import com.team7.meetmind.presentation.theme.TextPrimary
+import com.team7.meetmind.presentation.theme.groupedItemShape
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -82,35 +90,40 @@ fun MeetingDetailScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại", tint = TextMuted)
+            MeetMindTopBar(
+                title = uiState.detail?.meeting?.title ?: "Chi tiết cuộc họp",
+                subtitle = uiState.detail?.meeting?.dateLabel?.takeIf { it.isNotBlank() },
+                onBack = onBack,
+                actions = {
+                    Surface(
+                        onClick = { /* TODO: xuất PDF/Word/TXT, chia sẻ */ },
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .padding(end = MeetMindSpacing.md)
+                            .size(40.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Filled.IosShare,
+                                contentDescription = "Xuất / Chia sẻ",
+                                tint = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
                 }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        uiState.detail?.meeting?.title ?: "Chi tiết cuộc họp",
-                        color = TextPrimary,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1
-                    )
-                    Text(
-                        uiState.detail?.meeting?.dateLabel.orEmpty(),
-                        color = TextMuted,
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                }
-                IconButton(onClick = { /* TODO: xuất PDF/Word/TXT, chia sẻ */ }) {
-                    Icon(Icons.Filled.IosShare, contentDescription = "Xuất / Chia sẻ", tint = TextMuted)
-                }
-            }
+            )
         }
     ) { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
             val detail = uiState.detail
             when {
                 uiState.isLoading -> LoadingView()
@@ -133,26 +146,48 @@ fun MeetingDetailScreen(
 
 @Composable
 private fun SegmentedTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(InkSurface)
-            .padding(4.dp)
+            .padding(horizontal = MeetMindSpacing.screenHorizontal, vertical = MeetMindSpacing.xs)
     ) {
-        tabs.forEachIndexed { index, label ->
-            val isSelected = index == selected
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(if (isSelected) InkSurfaceElevated else Color.Transparent)
-                    .clickableNoRipple { onSelect(index) }
-                    .padding(vertical = 10.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(label, color = if (isSelected) SignalAmber else TextMuted, style = MaterialTheme.typography.labelLarge)
+        Row(
+            modifier = Modifier.padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            tabs.forEachIndexed { index, label ->
+                val isSelected = index == selected
+                val bgColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                    animationSpec = MeetMindMotion.effectsColorSpring(),
+                    label = "tabBg"
+                )
+                val fgColor by animateColorAsState(
+                    targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = MeetMindMotion.effectsColorSpring(),
+                    label = "tabFg"
+                )
+                Surface(
+                    onClick = { onSelect(index) },
+                    shape = CircleShape,
+                    color = bgColor,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            color = fgColor,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }
@@ -161,58 +196,154 @@ private fun SegmentedTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> 
 @Composable
 private fun SummaryTab(detail: MeetingDetailUi) {
     val meeting = detail.meeting
-    Column(modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(
+                horizontal = MeetMindSpacing.screenHorizontal,
+                vertical = MeetMindSpacing.sm
+            )
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MeetMindSpacing.xs)
+        ) {
             ParticipantStack(meeting.participants)
-            Spacer(Modifier.width(10.dp))
-            Text("${meeting.durationLabel} · ${meeting.folder}", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Schedule,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        text = meeting.durationLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+            }
+            Surface(
+                shape = CircleShape,
+                color = meeting.folderColor.copy(alpha = 0.14f)
+            ) {
+                Text(
+                    text = meeting.folder,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                )
+            }
         }
-        Spacer(Modifier.height(16.dp))
-        Text("Tóm tắt do AI tạo", color = TextFaint, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(6.dp))
+
+        Spacer(Modifier.height(MeetMindSpacing.md))
+
+        Surface(
+            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(MeetMindSpacing.heroPadding)) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "Tóm tắt bởi AI",
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            style = MaterialTheme.typography.labelSmall
+                        )
+                    }
+                }
+                Spacer(Modifier.height(MeetMindSpacing.sm))
+                Text(
+                    text = meeting.summary.ifBlank { "Chưa có tóm tắt cho cuộc họp này." },
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
+        }
+
+        Spacer(Modifier.height(MeetMindSpacing.xl))
+
         Text(
-            meeting.summary.ifBlank { "Chưa có tóm tắt cho cuộc họp này." },
-            color = TextPrimary,
-            style = MaterialTheme.typography.bodyLarge
+            text = "Xuất biên bản",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge
         )
-        Spacer(Modifier.height(24.dp))
-        Text("Xuất biên bản", color = TextFaint, style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(MeetMindSpacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             ExportChip("PDF")
             ExportChip("Word")
             ExportChip("TXT")
         }
+        Spacer(Modifier.height(MeetMindSpacing.xl))
     }
 }
 
 @Composable
 private fun ExportChip(label: String) {
-    Box(
-        modifier = Modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(InkSurface)
-            .clickableNoRipple { /* TODO: xuất file */ }
-            .padding(horizontal = 16.dp, vertical = 10.dp)
+    Surface(
+        onClick = { /* TODO: xuất file */ },
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Text(label, color = TextPrimary, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Description,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                text = label,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge
+            )
+        }
     }
 }
 
 @Composable
 private fun TranscriptTab(lines: List<TranscriptLineUi>) {
     if (lines.isEmpty()) {
-        Text(
-            "Chưa có transcript cho cuộc họp này.",
-            color = TextFaint,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(20.dp)
-        )
+        EmptyView("Chưa có transcript cho cuộc họp này.")
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(
+            horizontal = MeetMindSpacing.screenHorizontal,
+            vertical = MeetMindSpacing.sm
+        ),
+        verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.md)
     ) {
         items(lines, key = { it.id }) { line -> TranscriptBubble(line) }
     }
@@ -220,82 +351,158 @@ private fun TranscriptTab(lines: List<TranscriptLineUi>) {
 
 @Composable
 private fun TranscriptBubble(line: TranscriptLineUi) {
+    val accent = speakerColor(line.speaker)
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(speakerColor(line.speaker)))
-            Spacer(Modifier.width(6.dp))
-            Text(line.speaker, color = TextPrimary, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-            Spacer(Modifier.width(8.dp))
-            Text(line.timeLabel, color = TextFaint, style = MaterialTheme.typography.bodyMedium)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(accent.copy(alpha = 0.18f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = line.speaker.firstOrNull()?.uppercase() ?: "?",
+                    color = accent,
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold)
+                )
+            }
+            Spacer(Modifier.width(MeetMindSpacing.xs))
+            Text(
+                text = line.speaker,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleSmall
+            )
+            Spacer(Modifier.width(MeetMindSpacing.xs))
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh
+            ) {
+                Text(
+                    text = line.timeLabel,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                )
+            }
         }
-        Spacer(Modifier.height(4.dp))
-        Text(
-            line.text,
-            color = TextMuted,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(start = 14.dp)
-        )
+        Spacer(Modifier.height(6.dp))
+        Surface(
+            shape = RoundedCornerShape(
+                topStart = 6.dp,
+                topEnd = 20.dp,
+                bottomEnd = 20.dp,
+                bottomStart = 20.dp
+            ),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 36.dp)
+        ) {
+            Text(
+                text = line.text,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.padding(14.dp)
+            )
+        }
     }
 }
 
-/** Mỗi người nói một màu, lấy cố định theo tên để cùng một người luôn cùng màu. */
 private fun speakerColor(name: String): Color {
-    val palette = listOf(SignalAmber, SignalViolet, SignalCoral, StateSuccess)
+    val palette = listOf(SignalAmber, SignalCoral, SignalViolet, StateSuccess)
     return palette[Math.floorMod(name.hashCode(), palette.size)]
 }
 
 @Composable
 private fun ActionItemsTab(items: List<ActionItemUi>, onToggle: (String) -> Unit) {
     if (items.isEmpty()) {
-        Text(
-            "Cuộc họp này chưa có việc cần làm.",
-            color = TextFaint,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.padding(20.dp)
-        )
+        EmptyView("Cuộc họp này chưa có việc cần làm.")
         return
     }
     LazyColumn(
-        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(
+            horizontal = MeetMindSpacing.screenHorizontal,
+            vertical = MeetMindSpacing.sm
+        ),
+        verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.groupGap)
     ) {
-        items(items, key = { it.id }) { item -> ActionItemRow(item) { onToggle(item.id) } }
+        itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
+            ActionItemRow(
+                item = item,
+                shape = groupedItemShape(index = index, count = items.size),
+                onClick = { onToggle(item.id) }
+            )
+        }
     }
 }
 
 @Composable
-private fun ActionItemRow(item: ActionItemUi, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(InkSurface)
-            .clickableNoRipple(onClick)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun ActionItemRow(
+    item: ActionItemUi,
+    shape: Shape,
+    onClick: () -> Unit
+) {
+    val checkCorner by animateDpAsState(
+        targetValue = if (item.done) 8.dp else 12.dp,
+        animationSpec = MeetMindMotion.spatialDpSpring(),
+        label = "checkCorner"
+    )
+    val checkBg by animateColorAsState(
+        targetValue = if (item.done) StateSuccess else Color.Transparent,
+        animationSpec = MeetMindMotion.effectsColorSpring(),
+        label = "checkBg"
+    )
+    val checkBorder by animateColorAsState(
+        targetValue = if (item.done) StateSuccess else MaterialTheme.colorScheme.outline,
+        animationSpec = MeetMindMotion.effectsColorSpring(),
+        label = "checkBorder"
+    )
+
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(if (item.done) StateSuccess else Color.Transparent)
-                .border(1.5.dp, if (item.done) StateSuccess else TextFaint, CircleShape),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.padding(MeetMindSpacing.cardPadding),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            if (item.done) {
-                Icon(Icons.Filled.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(14.dp))
+            Box(
+                modifier = Modifier
+                    .size(24.dp)
+                    .background(checkBg, RoundedCornerShape(checkCorner))
+                    .border(1.5.dp, checkBorder, RoundedCornerShape(checkCorner)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.done) {
+                    Icon(
+                        imageVector = Icons.Filled.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
             }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                item.content,
-                color = if (item.done) TextFaint else TextPrimary,
-                style = MaterialTheme.typography.bodyLarge,
-                textDecoration = if (item.done) TextDecoration.LineThrough else null
-            )
-            Spacer(Modifier.height(2.dp))
-            Text("${item.assignee} · hạn ${item.dueLabel}", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.width(MeetMindSpacing.sm))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = item.content,
+                    color = if (item.done) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    style = MaterialTheme.typography.bodyLarge,
+                    textDecoration = if (item.done) TextDecoration.LineThrough else null
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = "${item.assignee} · hạn ${item.dueLabel}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
         }
     }
 }
