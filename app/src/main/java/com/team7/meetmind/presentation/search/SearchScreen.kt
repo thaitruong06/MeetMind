@@ -9,15 +9,18 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,7 +35,7 @@ import com.team7.meetmind.presentation.common.EmptyView
 import com.team7.meetmind.presentation.common.ErrorView
 import com.team7.meetmind.presentation.common.LoadingView
 import com.team7.meetmind.presentation.common.MeetingCard
-import com.team7.meetmind.presentation.theme.TextMuted
+import com.team7.meetmind.presentation.theme.MeetMindSpacing
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -44,14 +47,31 @@ fun SearchScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var query by remember { mutableStateOf(uiState.query) }
 
-    Scaffold { padding ->
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 20.dp)) {
-            Spacer(Modifier.height(16.dp))
+    Scaffold(containerColor = MaterialTheme.colorScheme.background) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .padding(horizontal = MeetMindSpacing.screenHorizontal)
+        ) {
+            Spacer(Modifier.height(MeetMindSpacing.sm))
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại", tint = TextMuted)
+                Surface(
+                    onClick = onBack,
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    modifier = Modifier.size(42.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Quay lại",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(MeetMindSpacing.xs))
                 MeetMindTextField(
                     value = query,
                     onValueChange = { value ->
@@ -59,11 +79,19 @@ fun SearchScreen(
                         viewModel.onQueryChange(value)
                     },
                     label = "Tìm cuộc họp, từ khóa, thẻ tag...",
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null, tint = TextMuted) },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Outlined.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    },
+                    showClearButton = true,
+                    shape = CircleShape,
                     modifier = Modifier.weight(1f)
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(MeetMindSpacing.md))
             Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     uiState.isLoading && uiState.results.isEmpty() -> LoadingView()
@@ -71,8 +99,8 @@ fun SearchScreen(
                         ErrorView(message = uiState.errorMessage.orEmpty(), onRetry = viewModel::retry)
                     uiState.results.isEmpty() -> EmptyView("Không tìm thấy kết quả phù hợp.")
                     else -> LazyColumn(
-                        contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        contentPadding = PaddingValues(bottom = MeetMindSpacing.xl),
+                        verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.itemGap)
                     ) {
                         items(uiState.results, key = { it.id }) { meeting ->
                             MeetingCard(meeting) { onMeetingClick(meeting.id) }

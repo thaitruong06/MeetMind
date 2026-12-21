@@ -4,8 +4,10 @@ import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import coil.compose.AsyncImage
-import androidx.compose.foundation.background
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,49 +15,55 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.CloudSync
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.CloudSync
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.team7.meetmind.presentation.auth.components.GradientAuthButton
+import coil.compose.AsyncImage
+import com.team7.meetmind.presentation.auth.components.SecondaryOutlinedButton
 import com.team7.meetmind.presentation.common.MeetMindBottomBar
 import com.team7.meetmind.presentation.common.MeetMindTopBar
 import com.team7.meetmind.presentation.navigation.Routes
-import com.team7.meetmind.presentation.theme.InkSurface
-import com.team7.meetmind.presentation.theme.SignalAmber
-import com.team7.meetmind.presentation.theme.TextFaint
-import com.team7.meetmind.presentation.theme.TextMuted
-import com.team7.meetmind.presentation.theme.TextPrimary
+import com.team7.meetmind.presentation.theme.MeetMindMotion
+import com.team7.meetmind.presentation.theme.MeetMindSpacing
 import com.team7.meetmind.presentation.theme.ThemeMode
+import com.team7.meetmind.presentation.theme.groupedItemShape
 import org.koin.compose.viewmodel.koinViewModel
 
 @Composable
@@ -80,10 +88,15 @@ fun SettingsScreen(
     }
 
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = { MeetMindTopBar(title = "Cài đặt") },
         bottomBar = {
-            MeetMindBottomBar(currentRoute = Routes.SETTINGS, onNavigate = onNavigate, onRecordClick = onRecordClick)
+            MeetMindBottomBar(
+                currentRoute = Routes.SETTINGS,
+                onNavigate = onNavigate,
+                onRecordClick = onRecordClick
+            )
         }
     ) { padding ->
         Column(
@@ -91,129 +104,295 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp)
+                .padding(horizontal = MeetMindSpacing.screenHorizontal)
         ) {
             SettingsSectionLabel("Tài khoản")
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(InkSurface)
-                    .clickable(enabled = !uiState.isUpdatingAvatar) {
-                        picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                    }.padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                onClick = {
+                    picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                },
+                enabled = !uiState.isUpdatingAvatar,
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)),
+                modifier = Modifier.fillMaxWidth()
             ) {
-                val avatarBytes = remember(uiState.avatarBase64) {
-                    uiState.avatarBase64?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
-                }
-                Surface(modifier = Modifier.size(56.dp), shape = CircleShape, color = MaterialTheme.colorScheme.primary) {
-                    if (avatarBytes != null) AsyncImage(
-                        model = avatarBytes,
-                        contentDescription = "Ảnh đại diện",
-                        modifier = Modifier.fillMaxSize().clip(CircleShape),
-                        contentScale = ContentScale.Crop
-                    )
-                    else androidx.compose.foundation.layout.Box(contentAlignment = Alignment.Center) {
-                        Text(uiState.userLabel.firstOrNull()?.uppercase() ?: "?", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.titleLarge)
+                Row(
+                    modifier = Modifier.padding(MeetMindSpacing.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val avatarBytes = remember(uiState.avatarBase64) {
+                        uiState.avatarBase64?.let { runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull() }
                     }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(uiState.userLabel, color = TextPrimary, style = MaterialTheme.typography.bodyLarge)
-                    Text(if (uiState.isUpdatingAvatar) "Đang cập nhật ảnh..." else "Chạm để đổi ảnh đại diện", color = TextMuted, style = MaterialTheme.typography.bodyMedium)
-                }
-                if (uiState.isUpdatingAvatar) androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
-            }
-            Spacer(Modifier.height(20.dp))
-            SettingsSectionLabel("Ứng dụng")
-            SettingsSectionLabel("Giao diện")
-            Row(
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.surfaceVariant).padding(4.dp),
-                horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp)
-            ) {
-                listOf(ThemeMode.SYSTEM to "Hệ thống", ThemeMode.LIGHT to "Sáng", ThemeMode.DARK to "Tối").forEach { (mode, label) ->
-                    val selected = uiState.themeMode == mode
                     Surface(
-                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(50)).clickable { viewModel.onThemeModeChange(mode) },
-                        shape = RoundedCornerShape(50),
-                        color = if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent
+                        modifier = Modifier.size(60.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
+                        if (avatarBytes != null) {
+                            AsyncImage(
+                                model = avatarBytes,
+                                contentDescription = "Ảnh đại diện",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape),
+                                contentScale = ContentScale.Crop
+                            )
+                        } else {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = uiState.userLabel.firstOrNull()?.uppercase() ?: "?",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    style = MaterialTheme.typography.headlineSmall
+                                )
+                            }
+                        }
+                    }
+                    Spacer(Modifier.width(MeetMindSpacing.md))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = label,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else TextMuted,
-                            style = MaterialTheme.typography.labelLarge,
-                            modifier = Modifier.padding(vertical = 10.dp),
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            text = uiState.userLabel,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = if (uiState.isUpdatingAvatar) "Đang cập nhật ảnh..." else "Chạm để đổi ảnh đại diện",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
+                    if (uiState.isUpdatingAvatar) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(22.dp),
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            modifier = Modifier.size(36.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Edit,
+                                    contentDescription = "Đổi ảnh",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
-            SettingsToggleRow(
-                icon = Icons.Filled.CloudSync,
-                title = "Đồng bộ Cloud",
-                checked = uiState.cloudSyncEnabled,
-                onCheckedChange = viewModel::onCloudSyncChange
-            )
-            SettingsRow(icon = Icons.Filled.Language, title = "Ngôn ngữ nhận diện", subtitle = "Tiếng Việt")
-            SettingsRow(icon = Icons.Filled.CalendarMonth, title = "Kết nối Google Calendar", subtitle = "Chưa kết nối")
-            Spacer(Modifier.height(28.dp))
-            GradientAuthButton(
+
+            Spacer(Modifier.height(MeetMindSpacing.lg))
+
+            SettingsSectionLabel("Giao diện")
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    val modes = listOf(
+                        Triple(ThemeMode.SYSTEM, "Hệ thống", Icons.Outlined.BrightnessAuto),
+                        Triple(ThemeMode.LIGHT, "Sáng", Icons.Outlined.LightMode),
+                        Triple(ThemeMode.DARK, "Tối", Icons.Outlined.DarkMode)
+                    )
+                    modes.forEach { (mode, label, icon) ->
+                        val selected = uiState.themeMode == mode
+                        val bgColor by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                            animationSpec = MeetMindMotion.effectsColorSpring(),
+                            label = "themeModeBg"
+                        )
+                        val fgColor by animateColorAsState(
+                            targetValue = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            animationSpec = MeetMindMotion.effectsColorSpring(),
+                            label = "themeModeFg"
+                        )
+                        Surface(
+                            onClick = { viewModel.onThemeModeChange(mode) },
+                            shape = CircleShape,
+                            color = bgColor,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = fgColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = label,
+                                    color = fgColor,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(MeetMindSpacing.lg))
+
+            SettingsSectionLabel("Ứng dụng & Kết nối")
+            Column(verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.groupGap)) {
+                SettingsToggleRow(
+                    icon = Icons.Outlined.CloudSync,
+                    iconBg = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    title = "Đồng bộ Cloud",
+                    checked = uiState.cloudSyncEnabled,
+                    onCheckedChange = viewModel::onCloudSyncChange,
+                    shape = groupedItemShape(index = 0, count = 3)
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.Language,
+                    iconBg = MaterialTheme.colorScheme.secondaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    title = "Ngôn ngữ nhận diện",
+                    subtitle = "Tiếng Việt",
+                    shape = groupedItemShape(index = 1, count = 3)
+                )
+                SettingsRow(
+                    icon = Icons.Outlined.CalendarMonth,
+                    iconBg = MaterialTheme.colorScheme.tertiaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    title = "Kết nối Google Calendar",
+                    subtitle = "Chưa kết nối",
+                    shape = groupedItemShape(index = 2, count = 3)
+                )
+            }
+
+            Spacer(Modifier.height(MeetMindSpacing.xl))
+
+            SecondaryOutlinedButton(
                 text = "Đăng xuất",
+                isDestructive = true,
                 loading = uiState.isLoggingOut,
                 enabled = !uiState.isLoggingOut,
-                onClick = viewModel::onLogoutClick
+                onClick = viewModel::onLogoutClick,
+                leadingContent = {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Outlined.Logout,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             )
-            Spacer(Modifier.height(32.dp))
+
+            Spacer(Modifier.height(MeetMindSpacing.bottomBarClearance))
         }
     }
 }
 
 @Composable
 private fun SettingsSectionLabel(text: String) {
-    Text(text, color = TextFaint, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(vertical = 8.dp))
+    Text(
+        text = text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.padding(start = 4.dp, bottom = MeetMindSpacing.xs, top = MeetMindSpacing.xxs)
+    )
 }
 
 @Composable
-private fun SettingsRow(icon: ImageVector, title: String, subtitle: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(InkSurface)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+private fun SettingsRow(
+    icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
+    title: String,
+    subtitle: String,
+    shape: Shape
+) {
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(icon, contentDescription = null, tint = TextMuted)
-        Spacer(Modifier.width(12.dp))
-        Column {
-            Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyLarge)
-            Text(subtitle, color = TextMuted, style = MaterialTheme.typography.bodyMedium)
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = iconBg,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
+                Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
-    Spacer(Modifier.height(10.dp))
 }
 
 @Composable
 private fun SettingsToggleRow(
     icon: ImageVector,
+    iconBg: Color,
+    iconTint: Color,
     title: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    shape: Shape
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(InkSurface)
-            .padding(14.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Surface(
+        shape = shape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Icon(icon, contentDescription = null, tint = TextMuted)
-        Spacer(Modifier.width(12.dp))
-        Text(title, color = TextPrimary, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            colors = SwitchDefaults.colors(checkedTrackColor = SignalAmber)
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = iconBg,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(icon, contentDescription = null, tint = iconTint, modifier = Modifier.size(20.dp))
+                }
+            }
+            Spacer(Modifier.width(14.dp))
+            Text(
+                text = title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f)
+            )
+            Switch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = MaterialTheme.colorScheme.primary,
+                    checkedThumbColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        }
     }
-    Spacer(Modifier.height(10.dp))
 }
