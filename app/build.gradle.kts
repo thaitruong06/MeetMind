@@ -79,4 +79,5 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(files("libs/sherpa-onnx-2.0.4.aar"))
 }
