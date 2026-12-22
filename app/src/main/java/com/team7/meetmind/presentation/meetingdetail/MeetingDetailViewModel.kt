@@ -4,10 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.meeting.AssignMeetingFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
+import com.team7.meetmind.presentation.model.FolderUi
 import com.team7.meetmind.presentation.model.MeetingDetailUi
 import com.team7.meetmind.presentation.model.toUi
 import kotlinx.coroutines.Job
@@ -21,6 +24,8 @@ import kotlinx.coroutines.launch
 data class MeetingDetailUiState(
     val isLoading: Boolean = true,
     val detail: MeetingDetailUi? = null,
+    val folders: List<FolderUi> = emptyList(),
+    val isUpdatingFolder: Boolean = false,
     val isSyncingCalendar: Boolean = false,
     val isDeleting: Boolean = false,
     val isDeleted: Boolean = false,
@@ -32,6 +37,8 @@ data class MeetingDetailUiState(
 class MeetingDetailViewModel(
     private val meetingId: String,
     private val observeMeetingDetail: ObserveMeetingDetailUseCase,
+    private val observeFolders: ObserveFoldersUseCase,
+    private val assignMeetingFolderUseCase: AssignMeetingFolderUseCase,
     private val setActionItemDone: SetActionItemDoneUseCase,
     private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase,
     private val deleteMeetingUseCase: DeleteMeetingUseCase
@@ -45,6 +52,13 @@ class MeetingDetailViewModel(
 
     init {
         load()
+        viewModelScope.launch {
+            observeFolders()
+                .catch { /* giữ danh sách thư mục hiện tại nếu lỗi nhẹ */ }
+                .collect { folders ->
+                    _uiState.update { it.copy(folders = folders.map { f -> f.toUi() }) }
+                }
+        }
     }
 
     fun load() {
@@ -143,6 +157,34 @@ class MeetingDetailViewModel(
                     _uiState.update {
                         it.copy(
                             isDeleting = false,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onAssignFolder(folderId: String?) {
+        val currentFolderId = _uiState.value.detail?.meeting?.folderId
+        if (currentFolderId == folderId || _uiState.value.isUpdatingFolder) return
+        _uiState.update { it.copy(isUpdatingFolder = true) }
+        viewModelScope.launch {
+            assignMeetingFolderUseCase(meetingId, folderId)
+                .onSuccess {
+                    val folderName = folderId?.let { id ->
+                        _uiState.value.folders.firstOrNull { it.id == id }?.name
+                    }
+                    val message = if (folderName != null) {
+                        "Đã chuyển vào thư mục \"$folderName\""
+                    } else {
+                        "Đã chuyển về \"Chưa phân loại\""
+                    }
+                    _uiState.update { it.copy(isUpdatingFolder = false, transientMessage = message) }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isUpdatingFolder = false,
                             transientMessage = error.toUserMessage()
                         )
                     }

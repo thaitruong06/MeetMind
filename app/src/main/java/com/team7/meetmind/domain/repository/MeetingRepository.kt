@@ -26,4 +26,7 @@ interface MeetingRepository {
         analysis: MeetingAiAnalysis
     ): Result<Unit>
     suspend fun deleteMeeting(meetingId: String): Result<Unit>
+    suspend fun createFolder(name: String, colorHex: String): Result<Folder>
+    suspend fun deleteFolder(folderId: String): Result<Unit>
+    suspend fun assignMeetingFolder(meetingId: String, folderId: String?): Result<Unit>
 }

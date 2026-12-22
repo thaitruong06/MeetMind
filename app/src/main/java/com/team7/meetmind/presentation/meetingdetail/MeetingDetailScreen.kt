@@ -30,11 +30,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -74,6 +76,7 @@ import com.team7.meetmind.presentation.common.MeetMindTopBar
 import com.team7.meetmind.presentation.common.ParticipantStack
 import com.team7.meetmind.presentation.model.ActionItemUi
 import com.team7.meetmind.presentation.model.CalendarEventUi
+import com.team7.meetmind.presentation.model.FolderUi
 import com.team7.meetmind.presentation.model.MeetingDetailUi
 import com.team7.meetmind.presentation.model.TranscriptLineUi
 import com.team7.meetmind.presentation.theme.MeetMindMotion
@@ -95,6 +98,7 @@ fun MeetingDetailScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showDeleteDialog by remember { mutableStateOf(false) }
+    var showFolderDialog by remember { mutableStateOf(false) }
     val tabs = listOf("Tóm tắt", "Transcript", "Việc cần làm")
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -211,6 +215,7 @@ fun MeetingDetailScreen(
                         0 -> SummaryTab(
                             detail = detail,
                             isSyncingCalendar = uiState.isSyncingCalendar,
+                            onFolderClick = { showFolderDialog = true },
                             onAddAllToCalendar = requestAddAllToCalendar
                         )
                         1 -> TranscriptTab(detail.transcript)
@@ -219,6 +224,18 @@ fun MeetingDetailScreen(
                 }
             }
         }
+    }
+
+    if (showFolderDialog && uiState.detail != null) {
+        FolderPickerDialog(
+            folders = uiState.folders,
+            currentFolderId = uiState.detail?.meeting?.folderId,
+            onDismiss = { showFolderDialog = false },
+            onSelectFolder = { folderId ->
+                showFolderDialog = false
+                viewModel.onAssignFolder(folderId)
+            }
+        )
     }
 
     if (showDeleteDialog) {
@@ -249,6 +266,124 @@ fun MeetingDetailScreen(
                 TextButton(onClick = { showDeleteDialog = false }) { Text("Hủy") }
             }
         )
+    }
+}
+
+@Composable
+private fun FolderPickerDialog(
+    folders: List<FolderUi>,
+    currentFolderId: String?,
+    onDismiss: () -> Unit,
+    onSelectFolder: (String?) -> Unit
+) {
+    val totalCount = folders.size + 1
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        title = { Text("Chọn thư mục", style = MaterialTheme.typography.titleLarge) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.groupGap)
+            ) {
+                FolderPickerRow(
+                    label = "Chưa phân loại",
+                    subtitle = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                    isSelected = currentFolderId == null,
+                    shape = groupedItemShape(index = 0, count = totalCount),
+                    onClick = { onSelectFolder(null) }
+                )
+                folders.forEachIndexed { index, folder ->
+                    FolderPickerRow(
+                        label = folder.name,
+                        subtitle = "${folder.meetingCount} cuộc họp",
+                        tint = folder.color,
+                        isSelected = currentFolderId == folder.id,
+                        shape = groupedItemShape(index = index + 1, count = totalCount),
+                        onClick = { onSelectFolder(folder.id) }
+                    )
+                }
+                if (folders.isEmpty()) {
+                    Spacer(Modifier.height(MeetMindSpacing.xs))
+                    Text(
+                        text = "Chưa có thư mục nào. Tạo thư mục mới ở tab Thư mục để phân loại.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        },
+        confirmButton = {},
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Đóng") }
+        }
+    )
+}
+
+@Composable
+private fun FolderPickerRow(
+    label: String,
+    subtitle: String?,
+    tint: Color,
+    isSelected: Boolean,
+    shape: Shape,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(tint.copy(alpha = 0.16f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Folder,
+                    contentDescription = null,
+                    tint = tint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (isSelected) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 
@@ -305,6 +440,7 @@ private fun SegmentedTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> 
 private fun SummaryTab(
     detail: MeetingDetailUi,
     isSyncingCalendar: Boolean,
+    onFolderClick: () -> Unit,
     onAddAllToCalendar: () -> Unit
 ) {
     val meeting = detail.meeting
@@ -345,17 +481,29 @@ private fun SummaryTab(
                 }
             }
             Surface(
+                onClick = onFolderClick,
                 shape = CircleShape,
                 color = meeting.folderColor.copy(alpha = 0.14f)
             ) {
-                Text(
-                    text = meeting.folder,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.labelMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                )
+                Row(
+                    modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = meeting.folder,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.width(2.dp))
+                    Icon(
+                        imageVector = Icons.Outlined.KeyboardArrowDown,
+                        contentDescription = "Đổi thư mục",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
             }
         }
 

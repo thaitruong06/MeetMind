@@ -16,6 +16,7 @@ data class Meeting(
     val summary: String,
     val startedAt: Instant,
     val durationSeconds: Int,
+    val folderId: String? = null,
     val folderName: String?,
     val folderColorHex: String?,
     val tags: List<String>,
