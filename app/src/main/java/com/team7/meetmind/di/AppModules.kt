@@ -33,6 +33,7 @@ import com.team7.meetmind.domain.usecase.auth.SendPasswordResetEmailUseCase
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
+import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
@@ -110,6 +111,7 @@ val domainModule = module {
     factoryOf(::GetUpcomingEventsUseCase)
     factoryOf(::SetActionItemDoneUseCase)
     factoryOf(::AnalyzeRecordingUseCase)
+    factoryOf(::DeleteMeetingUseCase)
     factoryOf(::AddEventsToDeviceCalendarUseCase)
 }
 

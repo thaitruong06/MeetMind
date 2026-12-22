@@ -25,4 +25,5 @@ interface MeetingRepository {
         durationSeconds: Int,
         analysis: MeetingAiAnalysis
     ): Result<Unit>
+    suspend fun deleteMeeting(meetingId: String): Result<Unit>
 }

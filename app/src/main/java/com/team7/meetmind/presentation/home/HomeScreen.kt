@@ -23,14 +23,23 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,6 +51,7 @@ import com.team7.meetmind.presentation.common.ErrorView
 import com.team7.meetmind.presentation.common.LoadingView
 import com.team7.meetmind.presentation.common.MeetMindBottomBar
 import com.team7.meetmind.presentation.common.MeetingCard
+import com.team7.meetmind.presentation.model.MeetingUi
 import com.team7.meetmind.presentation.navigation.Routes
 import com.team7.meetmind.presentation.theme.MeetMindMotion
 import com.team7.meetmind.presentation.theme.MeetMindSpacing
@@ -56,9 +66,19 @@ fun HomeScreen(
     viewModel: HomeViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var deletingMeeting by remember { mutableStateOf<MeetingUi?>(null) }
+
+    LaunchedEffect(uiState.transientMessage) {
+        uiState.transientMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            viewModel.onTransientMessageShown()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         bottomBar = {
             MeetMindBottomBar(
                 currentRoute = Routes.HOME,
@@ -164,10 +184,43 @@ fun HomeScreen(
                     }
                 }
                 else -> items(uiState.meetings, key = { it.id }) { meeting ->
-                    MeetingCard(meeting = meeting, onClick = { onMeetingClick(meeting.id) })
+                    MeetingCard(
+                        meeting = meeting,
+                        onClick = { onMeetingClick(meeting.id) },
+                        onDeleteClick = { deletingMeeting = meeting }
+                    )
                 }
             }
         }
+    }
+
+    deletingMeeting?.let { meeting ->
+        AlertDialog(
+            onDismissRequest = { deletingMeeting = null },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Xóa cuộc họp?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "Cuộc họp \"${meeting.title}\" cùng transcript, việc cần làm, lịch hẹn AI và file ghi âm cục bộ (nếu có) sẽ bị xóa vĩnh viễn.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { viewModel.deleteMeeting(meeting.id); deletingMeeting = null },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Xóa") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deletingMeeting = null }) { Text("Hủy") }
+            }
+        )
     }
 }
 

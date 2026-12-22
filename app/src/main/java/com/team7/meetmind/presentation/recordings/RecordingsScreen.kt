@@ -161,32 +161,78 @@ fun RecordingsScreen(
     }
 
     deleting?.let { recording ->
-        AlertDialog(
-            onDismissRequest = { deleting = null },
-            shape = RoundedCornerShape(28.dp),
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-            title = { Text("Xóa bản ghi?", style = MaterialTheme.typography.titleLarge) },
-            text = {
-                Text(
-                    "File audio và metadata bản ghi sẽ bị xóa. Transcript đã đồng bộ sẽ được giữ lại.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = { viewModel.delete(recording); deleting = null },
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error,
-                        contentColor = MaterialTheme.colorScheme.onError
+        if (recording.isAnalyzed) {
+            AlertDialog(
+                onDismissRequest = { deleting = null },
+                shape = RoundedCornerShape(28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = { Text("Xóa bản ghi?", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = if (recording.hasLocalAudio) {
+                                "Bản ghi này đã có biên bản AI. Bạn muốn chỉ xóa file âm thanh (giữ lại biên bản ở Trang chủ) hay xóa toàn bộ cuộc họp?"
+                            } else {
+                                "Bản ghi này đã có biên bản AI (audio nằm ở thiết bị khác). Bạn muốn chỉ gỡ khỏi danh sách file ghi âm (giữ biên bản ở Trang chủ) hay xóa toàn bộ cuộc họp?"
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilledTonalButton(
+                            onClick = { viewModel.deleteAudioOnly(recording); deleting = null },
+                            shape = CircleShape,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                if (recording.hasLocalAudio) "Chỉ xóa file âm thanh" else "Chỉ gỡ khỏi danh sách"
+                            )
+                        }
+                        Button(
+                            onClick = { viewModel.deleteEntireMeeting(recording); deleting = null },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            ),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Xóa toàn bộ cuộc họp")
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { deleting = null }) { Text("Hủy") }
+                }
+            )
+        } else {
+            AlertDialog(
+                onDismissRequest = { deleting = null },
+                shape = RoundedCornerShape(28.dp),
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                title = { Text("Xóa bản ghi?", style = MaterialTheme.typography.titleLarge) },
+                text = {
+                    Text(
+                        "Bản ghi \"${recording.title}\" chưa có biên bản AI và sẽ bị xóa hoàn toàn khỏi thiết bị và Firestore.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                ) { Text("Xóa") }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleting = null }) { Text("Hủy") }
-            }
-        )
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { viewModel.deleteEntireMeeting(recording); deleting = null },
+                        shape = CircleShape,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error,
+                            contentColor = MaterialTheme.colorScheme.onError
+                        )
+                    ) { Text("Xóa") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { deleting = null }) { Text("Hủy") }
+                }
+            )
+        }
     }
 }
 

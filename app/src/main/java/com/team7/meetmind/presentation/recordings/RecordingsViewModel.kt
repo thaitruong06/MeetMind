@@ -5,7 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
+import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
+import com.team7.meetmind.presentation.common.toUserMessage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,7 +28,8 @@ data class RecordingsUiState(
 
 class RecordingsViewModel(
     private val manageRecordings: ManageSavedRecordingsUseCase,
-    private val analyzeRecording: AnalyzeRecordingUseCase
+    private val analyzeRecording: AnalyzeRecordingUseCase,
+    private val deleteMeeting: DeleteMeetingUseCase
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(RecordingsUiState())
     val uiState: StateFlow<RecordingsUiState> = _uiState.asStateFlow()
@@ -51,10 +54,21 @@ class RecordingsViewModel(
         }
     }
 
-    fun delete(recording: SavedRecording) {
+    fun deleteAudioOnly(recording: SavedRecording) {
         viewModelScope.launch {
             runCatching { manageRecordings.delete(recording.meetingId) }
-                .onFailure { error -> _uiState.update { it.copy(errorMessage = error.message ?: "Không xóa được bản ghi") } }
+                .onFailure { error ->
+                    _uiState.update { it.copy(errorMessage = error.message ?: "Không xóa được file ghi âm") }
+                }
+        }
+    }
+
+    fun deleteEntireMeeting(recording: SavedRecording) {
+        viewModelScope.launch {
+            deleteMeeting(recording.meetingId)
+                .onFailure { error ->
+                    _uiState.update { it.copy(errorMessage = error.toUserMessage()) }
+                }
         }
     }
 

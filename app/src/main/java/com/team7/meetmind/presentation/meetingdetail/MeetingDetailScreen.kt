@@ -33,9 +33,12 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +47,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -90,6 +94,7 @@ fun MeetingDetailScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var selectedTab by rememberSaveable { mutableStateOf(0) }
+    var showDeleteDialog by remember { mutableStateOf(false) }
     val tabs = listOf("Tóm tắt", "Transcript", "Việc cần làm")
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -124,6 +129,9 @@ fun MeetingDetailScreen(
             viewModel.onTransientMessageShown()
         }
     }
+    LaunchedEffect(uiState.isDeleted) {
+        if (uiState.isDeleted) onBack()
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -134,21 +142,51 @@ fun MeetingDetailScreen(
                 subtitle = uiState.detail?.meeting?.dateLabel?.takeIf { it.isNotBlank() },
                 onBack = onBack,
                 actions = {
-                    Surface(
-                        onClick = { /* TODO: xuất PDF/Word/TXT, chia sẻ */ },
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier
-                            .padding(end = MeetMindSpacing.md)
-                            .size(40.dp)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(end = MeetMindSpacing.md)
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Filled.IosShare,
-                                contentDescription = "Xuất / Chia sẻ",
-                                tint = MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(18.dp)
-                            )
+                        Surface(
+                            onClick = { /* TODO: xuất PDF/Word/TXT, chia sẻ */ },
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.size(40.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Filled.IosShare,
+                                    contentDescription = "Xuất / Chia sẻ",
+                                    tint = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (uiState.detail != null) {
+                            Surface(
+                                onClick = { showDeleteDialog = true },
+                                enabled = !uiState.isDeleting,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                modifier = Modifier.size(40.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    if (uiState.isDeleting) {
+                                        CircularProgressIndicator(
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            strokeWidth = 2.dp,
+                                            strokeCap = StrokeCap.Round,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Delete,
+                                            contentDescription = "Xóa cuộc họp",
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -181,6 +219,36 @@ fun MeetingDetailScreen(
                 }
             }
         }
+    }
+
+    if (showDeleteDialog) {
+        val meetingTitle = uiState.detail?.meeting?.title.orEmpty()
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            shape = RoundedCornerShape(28.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            title = { Text("Xóa cuộc họp?", style = MaterialTheme.typography.titleLarge) },
+            text = {
+                Text(
+                    "Cuộc họp \"$meetingTitle\" cùng transcript, việc cần làm, lịch hẹn AI và file ghi âm cục bộ (nếu có) sẽ bị xóa vĩnh viễn.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDeleteDialog = false; viewModel.onDeleteMeeting() },
+                    shape = CircleShape,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) { Text("Xóa") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) { Text("Hủy") }
+            }
+        )
     }
 }
 
