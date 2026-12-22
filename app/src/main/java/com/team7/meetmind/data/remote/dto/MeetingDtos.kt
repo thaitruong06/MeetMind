@@ -52,6 +52,8 @@ data class CalendarEventDto(
     val startsAt: Timestamp,
     val endsAt: Timestamp,
     val autoRecord: Boolean,
+    val description: String = "",
+    val meetingId: String? = null,
 )
 
 private const val DEFAULT_FOLDER_COLOR = "#8D8A99"
@@ -68,7 +70,7 @@ internal fun DocumentSnapshot.toFolderDto() = FolderDto(
 
 internal fun DocumentSnapshot.toMeetingDto() = MeetingDto(
     id = id,
-    title = getString("title").orEmpty(),
+    title = getString("title")?.takeIf { it.isNotBlank() } ?: getString("recordingTitle").orEmpty(),
     summary = getString("summary").orEmpty(),
     startedAt = getTimestamp("startedAt") ?: EPOCH,
     durationSeconds = getLong("durationSeconds")?.toInt() ?: 0,
@@ -100,4 +102,6 @@ internal fun DocumentSnapshot.toCalendarEventDto() = CalendarEventDto(
     startsAt = getTimestamp("startsAt") ?: EPOCH,
     endsAt = getTimestamp("endsAt") ?: EPOCH,
     autoRecord = getBoolean("autoRecord") ?: false,
+    description = getString("description").orEmpty(),
+    meetingId = getString("meetingId"),
 )

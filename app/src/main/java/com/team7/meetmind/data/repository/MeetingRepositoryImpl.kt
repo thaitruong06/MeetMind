@@ -5,6 +5,8 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.WriteBatch
 import com.team7.meetmind.core.suspendRunCatching
 import com.team7.meetmind.data.mapper.mapDataFailure
 import com.team7.meetmind.data.mapper.toDomain
@@ -18,11 +20,14 @@ import com.team7.meetmind.domain.error.DataException
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.model.Folder
 import com.team7.meetmind.domain.model.Meeting
+import com.team7.meetmind.domain.model.MeetingAiAnalysis
 import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.repository.MeetingRepository
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
+import java.time.Instant
+import java.util.Date
 
 /**
  * Đọc/ghi dữ liệu cuộc họp qua Cloud Firestore. Mọi dữ liệu nằm dưới users/{uid}/... và
@@ -85,6 +90,9 @@ class MeetingRepositoryImpl(
             val items = async {
                 user.collection(ACTION_ITEMS).whereEqualTo("meetingId", meetingId).get().await()
             }
+            val events = async {
+                user.collection(CALENDAR_EVENTS).whereEqualTo("meetingId", meetingId).get().await()
+            }
 
             val snap = meetingSnap.await()
             if (!snap.exists()) throw DataException.NotFound()
@@ -99,10 +107,15 @@ class MeetingRepositoryImpl(
                 .map { it.toActionItemDto() }
                 .sortedBy { it.createdAt?.seconds ?: 0L }
 
+            val suggestedEvents = events.await().documents
+                .map { it.toCalendarEventDto().toDomain() }
+                .sortedBy { it.startsAt }
+
             MeetingDetail(
                 meeting = meetingDto.toDomain(folder, pendingActionItems = actionItems.count { !it.done }),
                 transcript = transcript.await().documents.map { it.toTranscriptLineDto().toDomain() },
-                actionItems = actionItems.map { it.toDomain() }
+                actionItems = actionItems.map { it.toDomain() },
+                suggestedEvents = suggestedEvents
             )
         }
     }.mapDataFailure()
@@ -144,6 +157,91 @@ class MeetingRepositoryImpl(
             Unit
         }.mapDataFailure()
 
+    override suspend fun saveAiAnalysis(
+        meetingId: String,
+        startedAt: Instant,
+        durationSeconds: Int,
+        analysis: MeetingAiAnalysis
+    ): Result<Unit> = suspendRunCatching {
+        val user = userDoc()
+        val meetingRef = user.collection(MEETINGS).document(meetingId)
+        val transcriptCol = meetingRef.collection(TRANSCRIPT_LINES)
+        val actionItemsCol = user.collection(ACTION_ITEMS)
+        val eventsCol = user.collection(CALENDAR_EVENTS)
+
+        val (oldLines, oldItems, oldEvents) = coroutineScope {
+            val linesTask = async { transcriptCol.get().await() }
+            val itemsTask = async { actionItemsCol.whereEqualTo("meetingId", meetingId).get().await() }
+            val eventsTask = async { eventsCol.whereEqualTo("meetingId", meetingId).get().await() }
+            Triple(linesTask.await(), itemsTask.await(), eventsTask.await())
+        }
+
+        val operations = mutableListOf<WriteBatch.() -> Unit>()
+
+        // Xóa dữ liệu AI cũ của cùng meetingId để phân tích lại không bị trùng.
+        oldLines.documents.forEach { doc -> operations += { delete(doc.reference) } }
+        oldItems.documents.forEach { doc -> operations += { delete(doc.reference) } }
+        oldEvents.documents.forEach { doc -> operations += { delete(doc.reference) } }
+
+        val meetingPayload = mapOf(
+            "title" to analysis.title,
+            "recordingTitle" to analysis.title,
+            "summary" to analysis.summary,
+            "startedAt" to Timestamp(Date.from(startedAt)),
+            "durationSeconds" to durationSeconds,
+            "tags" to analysis.tags,
+            "participants" to analysis.participants,
+            "analyzedAt" to Timestamp.now()
+        )
+        // Dùng merge() để giữ nguyên status="SAVED" và audioFileName của bản ghi trên thiết bị.
+        operations += { set(meetingRef, meetingPayload, SetOptions.merge()) }
+
+        analysis.transcriptLines.forEach { line ->
+            val ref = transcriptCol.document()
+            val data = mapOf(
+                "speaker" to line.speaker,
+                "startSeconds" to line.startSeconds,
+                "text" to line.text
+            )
+            operations += { set(ref, data) }
+        }
+
+        val baseSeconds = Instant.now().epochSecond
+        analysis.actionItems.forEachIndexed { index, item ->
+            val ref = actionItemsCol.document()
+            val data = mapOf(
+                "meetingId" to meetingId,
+                "content" to item.content,
+                "assignee" to item.assignee,
+                "dueDate" to item.dueDate?.toString(),
+                "done" to false,
+                "createdAt" to Timestamp(baseSeconds + index, 0)
+            )
+            operations += { set(ref, data) }
+        }
+
+        analysis.suggestedEvents.forEach { event ->
+            val ref = eventsCol.document()
+            val data = mapOf(
+                "meetingId" to meetingId,
+                "title" to event.title,
+                "description" to event.description,
+                "startsAt" to Timestamp(Date.from(event.startsAt)),
+                "endsAt" to Timestamp(Date.from(event.endsAt)),
+                "autoRecord" to false
+            )
+            operations += { set(ref, data) }
+        }
+
+        // Firestore giới hạn tối đa 500 thao tác mỗi WriteBatch.
+        operations.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { op -> batch.op() }
+            batch.commit().await()
+        }
+        Unit
+    }.mapDataFailure()
+
     private companion object {
         const val USERS = "users"
         const val FOLDERS = "folders"
@@ -151,5 +249,6 @@ class MeetingRepositoryImpl(
         const val TRANSCRIPT_LINES = "transcriptLines"
         const val ACTION_ITEMS = "actionItems"
         const val CALENDAR_EVENTS = "calendarEvents"
+        const val BATCH_CHUNK_SIZE = 450
     }
 }

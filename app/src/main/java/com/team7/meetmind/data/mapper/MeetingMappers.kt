@@ -55,4 +55,6 @@ internal fun CalendarEventDto.toDomain(): CalendarEvent = CalendarEvent(
     startsAt = startsAt.toInstant(),
     endsAt = endsAt.toInstant(),
     autoRecord = autoRecord,
+    description = description,
+    meetingId = meetingId,
 )
