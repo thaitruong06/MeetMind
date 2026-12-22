@@ -41,7 +41,8 @@ data class ActionItem(
 data class MeetingDetail(
     val meeting: Meeting,
     val transcript: List<TranscriptLine>,
-    val actionItems: List<ActionItem>
+    val actionItems: List<ActionItem>,
+    val suggestedEvents: List<CalendarEvent> = emptyList()
 )
 
 data class CalendarEvent(
@@ -49,5 +50,7 @@ data class CalendarEvent(
     val title: String,
     val startsAt: Instant,
     val endsAt: Instant,
-    val autoRecord: Boolean
+    val autoRecord: Boolean,
+    val description: String = "",
+    val meetingId: String? = null
 )
