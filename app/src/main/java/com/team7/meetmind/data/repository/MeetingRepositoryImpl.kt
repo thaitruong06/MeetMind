@@ -3,12 +3,15 @@ package com.team7.meetmind.data.repository
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
+import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.QuerySnapshot
 import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.WriteBatch
 import com.team7.meetmind.core.suspendRunCatching
 import com.team7.meetmind.data.mapper.mapDataFailure
+import com.team7.meetmind.data.mapper.toDataException
 import com.team7.meetmind.data.mapper.toDomain
 import com.team7.meetmind.data.remote.dto.toActionItemDto
 import com.team7.meetmind.data.remote.dto.toCalendarEventDto
@@ -23,8 +26,17 @@ import com.team7.meetmind.domain.model.Meeting
 import com.team7.meetmind.domain.model.MeetingAiAnalysis
 import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.repository.MeetingRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
 import java.util.Date
@@ -43,6 +55,7 @@ import java.util.Date
  * Firestore không có JOIN nên số việc chưa xong / số cuộc họp trong thư mục được đếm ở đây,
  * không lưu dư thừa trong document (tránh lệch số liệu).
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class MeetingRepositoryImpl(
     private val auth: FirebaseAuth,
     private val firestore: FirebaseFirestore,
@@ -52,6 +65,139 @@ class MeetingRepositoryImpl(
         val uid = auth.currentUser?.uid ?: throw AuthException.NotSignedIn()
         return firestore.collection(USERS).document(uid)
     }
+
+    private fun authUidFlow(): Flow<String?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser?.uid)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
+
+    private fun Query.snapshotsFlow(): Flow<QuerySnapshot> = callbackFlow {
+        val registration = addSnapshotListener { snapshot, error ->
+            if (error != null) close(error.toDataException())
+            else if (snapshot != null) trySend(snapshot)
+        }
+        awaitClose { registration.remove() }
+    }
+
+    private fun DocumentReference.snapshotsFlow(): Flow<DocumentSnapshot> = callbackFlow {
+        val registration = addSnapshotListener { snapshot, error ->
+            if (error != null) close(error.toDataException())
+            else if (snapshot != null) trySend(snapshot)
+        }
+        awaitClose { registration.remove() }
+    }
+
+    override fun observeMeetings(): Flow<List<Meeting>> =
+        authUidFlow().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(emptyList())
+            } else {
+                val user = firestore.collection(USERS).document(uid)
+                combine(
+                    user.collection(FOLDERS).snapshotsFlow(),
+                    user.collection(MEETINGS).orderBy("startedAt", Query.Direction.DESCENDING).snapshotsFlow(),
+                    user.collection(ACTION_ITEMS).snapshotsFlow()
+                ) { foldersSnap, meetingsSnap, itemsSnap ->
+                    val folderById = foldersSnap.documents.map { it.toFolderDto() }.associateBy { it.id }
+                    val pendingByMeeting = itemsSnap.documents
+                        .map { it.toActionItemDto() }
+                        .filter { !it.done }
+                        .groupingBy { it.meetingId }
+                        .eachCount()
+
+                    meetingsSnap.documents.map { doc ->
+                        val dto = doc.toMeetingDto()
+                        dto.toDomain(
+                            folder = dto.folderId?.let { folderById[it] },
+                            pendingActionItems = pendingByMeeting[dto.id] ?: 0
+                        )
+                    }
+                }
+            }
+        }
+
+    override fun observeMeetingDetail(meetingId: String): Flow<MeetingDetail?> =
+        authUidFlow().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(null)
+            } else {
+                val user = firestore.collection(USERS).document(uid)
+                val meetingRef = user.collection(MEETINGS).document(meetingId)
+                combine(
+                    meetingRef.snapshotsFlow(),
+                    user.collection(FOLDERS).snapshotsFlow(),
+                    meetingRef.collection(TRANSCRIPT_LINES).orderBy("startSeconds").snapshotsFlow(),
+                    user.collection(ACTION_ITEMS).whereEqualTo("meetingId", meetingId).snapshotsFlow(),
+                    user.collection(CALENDAR_EVENTS).whereEqualTo("meetingId", meetingId).snapshotsFlow()
+                ) { meetingSnap, foldersSnap, transcriptSnap, itemsSnap, eventsSnap ->
+                    if (!meetingSnap.exists()) return@combine null
+                    val meetingDto = meetingSnap.toMeetingDto()
+                    val folder = meetingDto.folderId?.let { folderId ->
+                        foldersSnap.documents.firstOrNull { it.id == folderId }?.toFolderDto()
+                    }
+                    val actionItems = itemsSnap.documents
+                        .map { it.toActionItemDto() }
+                        .sortedBy { it.createdAt?.seconds ?: 0L }
+                    val suggestedEvents = eventsSnap.documents
+                        .map { it.toCalendarEventDto().toDomain() }
+                        .sortedBy { it.startsAt }
+
+                    MeetingDetail(
+                        meeting = meetingDto.toDomain(
+                            folder = folder,
+                            pendingActionItems = actionItems.count { !it.done }
+                        ),
+                        transcript = transcriptSnap.documents.map { it.toTranscriptLineDto().toDomain() },
+                        actionItems = actionItems.map { it.toDomain() },
+                        suggestedEvents = suggestedEvents
+                    )
+                }
+            }
+        }
+
+    override fun observeFolders(): Flow<List<Folder>> =
+        authUidFlow().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(emptyList())
+            } else {
+                val user = firestore.collection(USERS).document(uid)
+                combine(
+                    user.collection(FOLDERS).orderBy("createdAt").snapshotsFlow(),
+                    user.collection(MEETINGS).snapshotsFlow()
+                ) { foldersSnap, meetingsSnap ->
+                    val countByFolder = meetingsSnap.documents
+                        .mapNotNull { it.getString("folderId") }
+                        .groupingBy { it }
+                        .eachCount()
+
+                    foldersSnap.documents.map { doc ->
+                        val dto = doc.toFolderDto()
+                        dto.toDomain(meetingCount = countByFolder[dto.id] ?: 0)
+                    }
+                }
+            }
+        }
+
+    override fun observeUpcomingEvents(): Flow<List<CalendarEvent>> =
+        authUidFlow().flatMapLatest { uid ->
+            if (uid == null) {
+                flowOf(emptyList())
+            } else {
+                firestore.collection(USERS).document(uid)
+                    .collection(CALENDAR_EVENTS)
+                    .whereGreaterThanOrEqualTo("endsAt", Timestamp.now())
+                    .orderBy("endsAt")
+                    .snapshotsFlow()
+                    .map { snapshot ->
+                        snapshot.documents
+                            .map { it.toCalendarEventDto().toDomain() }
+                            .sortedBy { it.startsAt }
+                    }
+            }
+        }
 
     override suspend fun getMeetings(): Result<List<Meeting>> = suspendRunCatching {
         val user = userDoc()

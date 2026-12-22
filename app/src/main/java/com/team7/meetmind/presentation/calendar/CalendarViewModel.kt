@@ -4,13 +4,15 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
-import com.team7.meetmind.domain.usecase.meeting.GetUpcomingEventsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveUpcomingEventsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.CalendarEventUi
 import com.team7.meetmind.presentation.model.toUi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -23,7 +25,7 @@ data class CalendarUiState(
 )
 
 class CalendarViewModel(
-    private val getUpcomingEvents: GetUpcomingEventsUseCase,
+    private val observeUpcomingEvents: ObserveUpcomingEventsUseCase,
     private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase
 ) : ViewModel() {
 
@@ -31,17 +33,31 @@ class CalendarViewModel(
     val uiState: StateFlow<CalendarUiState> = _uiState.asStateFlow()
 
     private var domainEvents: List<CalendarEvent> = emptyList()
+    private var observeJob: Job? = null
 
-    fun refresh() {
-        viewModelScope.launch {
+    init {
+        startObserving()
+    }
+
+    fun refresh() = startObserving()
+
+    private fun startObserving() {
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.events.isEmpty(), errorMessage = null) }
-            getUpcomingEvents()
-                .onSuccess { events ->
-                    domainEvents = events
-                    _uiState.update { it.copy(isLoading = false, events = events.map { e -> e.toUi() }) }
-                }
-                .onFailure { error ->
+            observeUpcomingEvents()
+                .catch { error ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = error.toUserMessage()) }
+                }
+                .collect { events ->
+                    domainEvents = events
+                    _uiState.update {
+                        it.copy(
+                            isLoading = false,
+                            events = events.map { e -> e.toUi() },
+                            errorMessage = null
+                        )
+                    }
                 }
         }
     }

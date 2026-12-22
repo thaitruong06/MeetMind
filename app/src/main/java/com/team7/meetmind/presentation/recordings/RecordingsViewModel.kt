@@ -59,6 +59,12 @@ class RecordingsViewModel(
     }
 
     fun analyze(recording: SavedRecording) {
+        if (!recording.hasLocalAudio) {
+            _uiState.update {
+                it.copy(errorMessage = "File âm thanh đang lưu trên thiết bị khác, không thể phân tích trên máy này")
+            }
+            return
+        }
         if (_uiState.value.analyzingMeetingId != null) return
         _uiState.update {
             it.copy(

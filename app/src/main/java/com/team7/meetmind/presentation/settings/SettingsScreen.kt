@@ -259,6 +259,11 @@ fun SettingsScreen(
                     iconBg = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                     title = "Đồng bộ Cloud",
+                    subtitle = if (uiState.cloudSyncEnabled) {
+                        "Đang đồng bộ thời gian thực với Firestore"
+                    } else {
+                        "Chế độ ngoại tuyến · Chỉ lưu tạm trên máy"
+                    },
                     checked = uiState.cloudSyncEnabled,
                     onCheckedChange = viewModel::onCloudSyncChange,
                     shape = groupedItemShape(index = 0, count = 3)
@@ -356,6 +361,7 @@ private fun SettingsToggleRow(
     iconBg: Color,
     iconTint: Color,
     title: String,
+    subtitle: String? = null,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     shape: Shape
@@ -379,12 +385,20 @@ private fun SettingsToggleRow(
                 }
             }
             Spacer(Modifier.width(14.dp))
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier.weight(1f)
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyLarge
+                )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
             Switch(
                 checked = checked,
                 onCheckedChange = onCheckedChange,

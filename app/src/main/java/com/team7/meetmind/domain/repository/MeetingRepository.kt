@@ -5,9 +5,15 @@ import com.team7.meetmind.domain.model.Folder
 import com.team7.meetmind.domain.model.Meeting
 import com.team7.meetmind.domain.model.MeetingAiAnalysis
 import com.team7.meetmind.domain.model.MeetingDetail
+import kotlinx.coroutines.flow.Flow
 import java.time.Instant
 
 interface MeetingRepository {
+    fun observeMeetings(): Flow<List<Meeting>>
+    fun observeMeetingDetail(meetingId: String): Flow<MeetingDetail?>
+    fun observeFolders(): Flow<List<Folder>>
+    fun observeUpcomingEvents(): Flow<List<CalendarEvent>>
+
     suspend fun getMeetings(): Result<List<Meeting>>
     suspend fun getMeetingDetail(meetingId: String): Result<MeetingDetail>
     suspend fun getFolders(): Result<List<Folder>>

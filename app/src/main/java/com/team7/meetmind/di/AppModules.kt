@@ -2,11 +2,14 @@ package com.team7.meetmind.di
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreSettings
+import com.google.firebase.firestore.PersistentCacheSettings
 import androidx.room.Room
 import com.team7.meetmind.data.ai.GeminiMeetingAnalyzer
 import com.team7.meetmind.data.ai.M4aPcmDecoder
 import com.team7.meetmind.data.ai.SherpaSpeechTranscriber
 import com.team7.meetmind.data.calendar.DeviceCalendarRepositoryImpl
+import com.team7.meetmind.data.local.CloudSyncPreferences
 import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
 import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
 import com.team7.meetmind.data.repository.SavedRecordingRepositoryImpl
@@ -34,6 +37,10 @@ import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetUpcomingEventsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveUpcomingEventsUseCase
 import com.team7.meetmind.domain.usecase.meeting.SearchMeetingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
 import com.team7.meetmind.presentation.auth.ForgotPasswordViewModel
@@ -57,8 +64,17 @@ import org.koin.dsl.module
 /** Tầng data: Firebase (Auth + Firestore) và các repository (singleton, dùng chung cả app). */
 val dataModule = module {
     single { ThemePreferences(androidContext()) }
+    single { CloudSyncPreferences(androidContext()) }
     single { FirebaseAuth.getInstance() }
-    single { FirebaseFirestore.getInstance() }
+    single {
+        FirebaseFirestore.getInstance().apply {
+            runCatching {
+                firestoreSettings = FirebaseFirestoreSettings.Builder()
+                    .setLocalCacheSettings(PersistentCacheSettings.newBuilder().build())
+                    .build()
+            }
+        }
+    }
     single { Room.databaseBuilder(androidContext(), FlashcardDatabase::class.java, "meetmind_flashcards.db").build() }
     single { get<FlashcardDatabase>().deckDao() }
     single { get<FlashcardDatabase>().cardDao() }
@@ -83,6 +99,10 @@ val domainModule = module {
     factoryOf(::SendPasswordResetEmailUseCase)
     factoryOf(::ManageSavedRecordingsUseCase)
 
+    factoryOf(::ObserveMeetingsUseCase)
+    factoryOf(::ObserveMeetingDetailUseCase)
+    factoryOf(::ObserveFoldersUseCase)
+    factoryOf(::ObserveUpcomingEventsUseCase)
     factoryOf(::GetMeetingsUseCase)
     factoryOf(::GetMeetingDetailUseCase)
     factoryOf(::SearchMeetingsUseCase)

@@ -4,14 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
-import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.MeetingDetailUi
 import com.team7.meetmind.presentation.model.toUi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -26,7 +28,7 @@ data class MeetingDetailUiState(
 
 class MeetingDetailViewModel(
     private val meetingId: String,
-    private val getMeetingDetail: GetMeetingDetailUseCase,
+    private val observeMeetingDetail: ObserveMeetingDetailUseCase,
     private val setActionItemDone: SetActionItemDoneUseCase,
     private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase
 ) : ViewModel() {
@@ -35,21 +37,40 @@ class MeetingDetailViewModel(
     val uiState: StateFlow<MeetingDetailUiState> = _uiState.asStateFlow()
 
     private var domainSuggestedEvents: List<CalendarEvent> = emptyList()
+    private var observeJob: Job? = null
 
     init {
         load()
     }
 
     fun load() {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
-        viewModelScope.launch {
-            getMeetingDetail(meetingId)
-                .onSuccess { detail ->
-                    domainSuggestedEvents = detail.suggestedEvents
-                    _uiState.update { it.copy(isLoading = false, detail = detail.toUi()) }
-                }
-                .onFailure { error ->
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = it.detail == null, errorMessage = null) }
+            observeMeetingDetail(meetingId)
+                .catch { error ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = error.toUserMessage()) }
+                }
+                .collect { detail ->
+                    if (detail == null) {
+                        domainSuggestedEvents = emptyList()
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                detail = null,
+                                errorMessage = "Không tìm thấy cuộc họp hoặc cuộc họp đã bị xóa"
+                            )
+                        }
+                    } else {
+                        domainSuggestedEvents = detail.suggestedEvents
+                        _uiState.update {
+                            it.copy(
+                                isLoading = false,
+                                detail = detail.toUi(),
+                                errorMessage = null
+                            )
+                        }
+                    }
                 }
         }
     }

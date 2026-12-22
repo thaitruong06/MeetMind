@@ -2,6 +2,8 @@ package com.team7.meetmind.presentation.settings
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.google.firebase.firestore.FirebaseFirestore
+import com.team7.meetmind.data.local.CloudSyncPreferences
 import com.team7.meetmind.domain.model.SessionState
 import com.team7.meetmind.domain.usecase.auth.LogoutUseCase
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
@@ -13,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 
 data class SettingsUiState(
     val userLabel: String = "Tài khoản",
@@ -28,7 +31,9 @@ class SettingsViewModel(
     observeSession: ObserveSessionUseCase,
     private val logoutUseCase: LogoutUseCase,
     private val authRepository: AuthRepository,
-    private val themePreferences: ThemePreferences
+    private val themePreferences: ThemePreferences,
+    private val cloudSyncPreferences: CloudSyncPreferences,
+    private val firestore: FirebaseFirestore
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -36,6 +41,11 @@ class SettingsViewModel(
 
     init {
         viewModelScope.launch { themePreferences.mode.collect { mode -> _uiState.update { it.copy(themeMode = mode) } } }
+        viewModelScope.launch {
+            cloudSyncPreferences.cloudSyncEnabled.collect { enabled ->
+                _uiState.update { it.copy(cloudSyncEnabled = enabled) }
+            }
+        }
         viewModelScope.launch {
             observeSession().collect { session ->
                 if (session is SessionState.Authenticated) {
@@ -64,9 +74,34 @@ class SettingsViewModel(
     fun onAvatarReadFailed(message: String) { _uiState.update { it.copy(message = message) } }
     fun clearMessage() { _uiState.update { it.copy(message = null) } }
 
-    /** TODO: lưu lựa chọn này vào DataStore khi làm tính năng đồng bộ Cloud. */
     fun onCloudSyncChange(enabled: Boolean) {
+        val previous = _uiState.value.cloudSyncEnabled
+        if (previous == enabled) return
         _uiState.update { it.copy(cloudSyncEnabled = enabled) }
+        viewModelScope.launch {
+            runCatching {
+                if (enabled) {
+                    firestore.enableNetwork().await()
+                } else {
+                    firestore.disableNetwork().await()
+                }
+                cloudSyncPreferences.setCloudSyncEnabled(enabled)
+            }.onSuccess {
+                val feedback = if (enabled) {
+                    "Đã bật đồng bộ Cloud với Firestore"
+                } else {
+                    "Đã tắt đồng bộ Cloud · Dữ liệu lưu tạm trên máy"
+                }
+                _uiState.update { it.copy(message = feedback) }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        cloudSyncEnabled = previous,
+                        message = error.message ?: "Không thể thay đổi trạng thái đồng bộ Cloud"
+                    )
+                }
+            }
+        }
     }
 
     fun onLogoutClick() {
