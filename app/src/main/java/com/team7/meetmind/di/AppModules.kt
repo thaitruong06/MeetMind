@@ -3,6 +3,7 @@ package com.team7.meetmind.di
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import androidx.room.Room
+import com.team7.meetmind.data.ai.M4aPcmDecoder
 import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
 import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
 import com.team7.meetmind.data.repository.SavedRecordingRepositoryImpl
@@ -57,6 +58,7 @@ val dataModule = module {
     single<MeetingRepository> { MeetingRepositoryImpl(get(), get()) }
     single<FlashcardRepository> { FlashcardRepositoryImpl(get(), get()) }
     single<RecordingRepository> { RecordingRepositoryImpl(androidContext()) }
+    single { M4aPcmDecoder(androidContext()) }
     single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
 
