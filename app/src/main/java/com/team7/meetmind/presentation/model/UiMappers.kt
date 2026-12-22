@@ -76,7 +76,8 @@ fun ActionItem.toUi(): ActionItemUi = ActionItemUi(
 fun MeetingDetail.toUi(): MeetingDetailUi = MeetingDetailUi(
     meeting = meeting.toUi(),
     transcript = transcript.map { it.toUi() },
-    actionItems = actionItems.map { it.toUi() }
+    actionItems = actionItems.map { it.toUi() },
+    suggestedEvents = suggestedEvents.map { it.toUi() }
 )
 
 fun Folder.toUi(): FolderUi = FolderUi(
@@ -94,6 +95,7 @@ fun CalendarEvent.toUi(): CalendarEventUi {
         title = title,
         dateLabel = start.format(weekdayDateFormat).replaceFirstChar { it.uppercase() },
         timeLabel = "${start.format(timeFormat)} - ${end.format(timeFormat)}",
-        autoRecord = autoRecord
+        autoRecord = autoRecord,
+        description = description
     )
 }

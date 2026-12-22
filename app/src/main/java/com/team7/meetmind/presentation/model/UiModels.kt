@@ -37,7 +37,8 @@ data class ActionItemUi(
 data class MeetingDetailUi(
     val meeting: MeetingUi,
     val transcript: List<TranscriptLineUi>,
-    val actionItems: List<ActionItemUi>
+    val actionItems: List<ActionItemUi>,
+    val suggestedEvents: List<CalendarEventUi> = emptyList()
 )
 
 data class FolderUi(
@@ -52,5 +53,6 @@ data class CalendarEventUi(
     val title: String,
     val dateLabel: String,
     val timeLabel: String,
-    val autoRecord: Boolean
+    val autoRecord: Boolean,
+    val description: String = ""
 )
