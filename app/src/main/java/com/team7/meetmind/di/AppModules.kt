@@ -37,6 +37,10 @@ import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetUpcomingEventsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveUpcomingEventsUseCase
 import com.team7.meetmind.domain.usecase.meeting.SearchMeetingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
 import com.team7.meetmind.presentation.auth.ForgotPasswordViewModel
@@ -95,6 +99,10 @@ val domainModule = module {
     factoryOf(::SendPasswordResetEmailUseCase)
     factoryOf(::ManageSavedRecordingsUseCase)
 
+    factoryOf(::ObserveMeetingsUseCase)
+    factoryOf(::ObserveMeetingDetailUseCase)
+    factoryOf(::ObserveFoldersUseCase)
+    factoryOf(::ObserveUpcomingEventsUseCase)
     factoryOf(::GetMeetingsUseCase)
     factoryOf(::GetMeetingDetailUseCase)
     factoryOf(::SearchMeetingsUseCase)
