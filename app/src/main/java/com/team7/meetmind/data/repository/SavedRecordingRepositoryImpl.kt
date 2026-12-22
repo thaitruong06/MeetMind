@@ -128,8 +128,6 @@ class SavedRecordingRepositoryImpl(
         doc.update(
             mapOf(
                 "audioFileName" to FieldValue.delete(),
-                "durationSeconds" to FieldValue.delete(),
-                "startedAt" to FieldValue.delete(),
                 "status" to FieldValue.delete(),
                 "recordingTitle" to FieldValue.delete()
             )
