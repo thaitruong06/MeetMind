@@ -108,7 +108,11 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
             )
         }
         composable(Routes.RECORDINGS) {
-            RecordingsScreen(onNavigate = navigateToTab, onRecordClick = { navController.navigate(Routes.RECORDING) })
+            RecordingsScreen(
+                onNavigate = navigateToTab,
+                onRecordClick = { navController.navigate(Routes.RECORDING) },
+                onMeetingClick = { id -> navController.navigate(Routes.meetingDetail(id)) }
+            )
         }
         composable(Routes.CALENDAR) {
             CalendarScreen(

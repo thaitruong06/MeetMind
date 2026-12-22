@@ -3,6 +3,8 @@ package com.team7.meetmind.presentation.recordings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.SavedRecording
+import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
+import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -16,10 +18,16 @@ data class RecordingsUiState(
     val recordings: List<SavedRecording> = emptyList(),
     val isLoading: Boolean = true,
     val playingMeetingId: String? = null,
+    val analyzingMeetingId: String? = null,
+    val analysisStageMessage: String? = null,
+    val analyzedMeetingId: String? = null,
     val errorMessage: String? = null
 )
 
-class RecordingsViewModel(private val manageRecordings: ManageSavedRecordingsUseCase) : ViewModel() {
+class RecordingsViewModel(
+    private val manageRecordings: ManageSavedRecordingsUseCase,
+    private val analyzeRecording: AnalyzeRecordingUseCase
+) : ViewModel() {
     private val _uiState = MutableStateFlow(RecordingsUiState())
     val uiState: StateFlow<RecordingsUiState> = _uiState.asStateFlow()
 
@@ -48,6 +56,47 @@ class RecordingsViewModel(private val manageRecordings: ManageSavedRecordingsUse
             runCatching { manageRecordings.delete(recording.meetingId) }
                 .onFailure { error -> _uiState.update { it.copy(errorMessage = error.message ?: "Không xóa được bản ghi") } }
         }
+    }
+
+    fun analyze(recording: SavedRecording) {
+        if (_uiState.value.analyzingMeetingId != null) return
+        _uiState.update {
+            it.copy(
+                analyzingMeetingId = recording.meetingId,
+                analysisStageMessage = "Đang chuẩn bị phân tích...",
+                errorMessage = null
+            )
+        }
+        viewModelScope.launch {
+            analyzeRecording(recording) { stage ->
+                val message = when (stage) {
+                    AnalysisStage.TRANSCRIBING -> "Đang chuyển giọng nói sang văn bản..."
+                    AnalysisStage.ANALYZING -> "AI đang tóm tắt & lên kế hoạch lịch..."
+                    AnalysisStage.SAVING -> "Đang lưu kết quả cuộc họp..."
+                }
+                _uiState.update { it.copy(analysisStageMessage = message) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        analyzingMeetingId = null,
+                        analysisStageMessage = null,
+                        analyzedMeetingId = recording.meetingId
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        analyzingMeetingId = null,
+                        analysisStageMessage = null,
+                        errorMessage = error.message ?: "Không phân tích được bản ghi âm"
+                    )
+                }
+            }
+        }
+    }
+
+    fun onAnalyzedNavigationHandled() {
+        _uiState.update { it.copy(analyzedMeetingId = null) }
     }
 
     fun onErrorShown() { _uiState.update { it.copy(errorMessage = null) } }
