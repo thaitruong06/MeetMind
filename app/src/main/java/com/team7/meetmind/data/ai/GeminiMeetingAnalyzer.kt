@@ -27,7 +27,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Gọi Firebase AI Logic (Gemini Developer API - `gemini-2.5-flash`) để hậu kỳ transcript thô
+ * Gọi Firebase AI Logic (Gemini Developer API - `gemini-3.5-flash-lite`) để hậu kỳ transcript thô
  * từ Sherpa-ONNX: chuẩn hóa dấu câu/thuật ngữ tiếng Anh, tóm tắt cuộc họp, rút ra việc cần làm
  * và đề xuất các sự kiện lịch hẹn theo đúng múi giờ của cuộc họp.
  */
@@ -275,7 +275,7 @@ class GeminiMeetingAnalyzer : MeetingAiAnalyzer {
     )
 
     private companion object {
-        const val MODEL_NAME = "gemini-2.5-flash"
+        const val MODEL_NAME = "gemini-3.5-flash-lite"
         const val DEFAULT_SPEAKER = "Người nói 1"
         const val DEFAULT_ASSIGNEE = "Chưa giao"
         const val DEFAULT_EVENT_DURATION_SECONDS = 3600L
