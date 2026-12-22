@@ -4,6 +4,7 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import androidx.room.Room
 import com.team7.meetmind.data.ai.M4aPcmDecoder
+import com.team7.meetmind.data.ai.SherpaSpeechTranscriber
 import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
 import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
 import com.team7.meetmind.data.repository.SavedRecordingRepositoryImpl
@@ -14,6 +15,7 @@ import com.team7.meetmind.domain.repository.AuthRepository
 import com.team7.meetmind.domain.repository.MeetingRepository
 import com.team7.meetmind.domain.repository.FlashcardRepository
 import com.team7.meetmind.domain.repository.SavedRecordingRepository
+import com.team7.meetmind.domain.repository.SpeechTranscriber
 import com.team7.meetmind.domain.repository.RecordingRepository
 import com.team7.meetmind.domain.usecase.auth.LoginUseCase
 import com.team7.meetmind.domain.usecase.auth.GoogleLoginUseCase
@@ -59,6 +61,7 @@ val dataModule = module {
     single<FlashcardRepository> { FlashcardRepositoryImpl(get(), get()) }
     single<RecordingRepository> { RecordingRepositoryImpl(androidContext()) }
     single { M4aPcmDecoder(androidContext()) }
+    single<SpeechTranscriber> { SherpaSpeechTranscriber(androidContext(), get()) }
     single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
 
