@@ -104,7 +104,7 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
             FoldersScreen(
                 onNavigate = navigateToTab,
                 onRecordClick = { navController.navigate(Routes.RECORDING) },
-                onFolderClick = { /* TODO: lọc danh sách cuộc họp theo thư mục */ }
+                onMeetingClick = { id -> navController.navigate(Routes.meetingDetail(id)) }
             )
         }
         composable(Routes.RECORDINGS) {
