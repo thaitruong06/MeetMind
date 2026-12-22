@@ -4,6 +4,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Query
 import com.google.firebase.firestore.QuerySnapshot
@@ -416,6 +417,61 @@ class MeetingRepositoryImpl(
         Unit
     }.mapDataFailure()
 
+    override suspend fun createFolder(name: String, colorHex: String): Result<Folder> =
+        suspendRunCatching {
+            val cleanName = name.trim()
+            require(cleanName.isNotEmpty()) { "Tên thư mục không được để trống" }
+            val cleanColor = colorHex.trim().ifBlank { DEFAULT_FOLDER_COLOR }
+            val docRef = userDoc().collection(FOLDERS).document()
+            docRef.set(
+                mapOf(
+                    "name" to cleanName,
+                    "color" to cleanColor,
+                    "createdAt" to Timestamp.now()
+                )
+            ).await()
+            Folder(
+                id = docRef.id,
+                name = cleanName,
+                colorHex = cleanColor,
+                meetingCount = 0
+            )
+        }.mapDataFailure()
+
+    override suspend fun deleteFolder(folderId: String): Result<Unit> =
+        suspendRunCatching {
+            val user = userDoc()
+            val meetingsInFolder = user.collection(MEETINGS)
+                .whereEqualTo("folderId", folderId)
+                .get()
+                .await()
+
+            val operations = mutableListOf<WriteBatch.() -> Unit>()
+            meetingsInFolder.documents.forEach { doc ->
+                operations += { update(doc.reference, "folderId", FieldValue.delete()) }
+            }
+            operations += { delete(user.collection(FOLDERS).document(folderId)) }
+
+            operations.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
+                val batch = firestore.batch()
+                chunk.forEach { op -> batch.op() }
+                batch.commit().await()
+            }
+            Unit
+        }.mapDataFailure()
+
+    override suspend fun assignMeetingFolder(meetingId: String, folderId: String?): Result<Unit> =
+        suspendRunCatching {
+            val meetingRef = userDoc().collection(MEETINGS).document(meetingId)
+            val cleanFolderId = folderId?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleanFolderId == null) {
+                meetingRef.update("folderId", FieldValue.delete()).await()
+            } else {
+                meetingRef.set(mapOf("folderId" to cleanFolderId), SetOptions.merge()).await()
+            }
+            Unit
+        }.mapDataFailure()
+
     private companion object {
         const val USERS = "users"
         const val FOLDERS = "folders"
@@ -424,5 +480,6 @@ class MeetingRepositoryImpl(
         const val ACTION_ITEMS = "actionItems"
         const val CALENDAR_EVENTS = "calendarEvents"
         const val BATCH_CHUNK_SIZE = 450
+        const val DEFAULT_FOLDER_COLOR = "#5B5FEF"
     }
 }

@@ -20,6 +20,7 @@ internal fun MeetingDto.toDomain(folder: FolderDto?, pendingActionItems: Int): M
     summary = summary,
     startedAt = startedAt.toInstant(),
     durationSeconds = durationSeconds,
+    folderId = folder?.id,
     folderName = folder?.name,
     folderColorHex = folder?.color,
     tags = tags,

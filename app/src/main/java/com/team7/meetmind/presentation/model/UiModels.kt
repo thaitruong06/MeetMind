@@ -12,6 +12,7 @@ data class MeetingUi(
     val summary: String,
     val dateLabel: String,
     val durationLabel: String,
+    val folderId: String? = null,
     val folder: String,
     val folderColor: Color,
     val tags: List<String>,

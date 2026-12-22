@@ -51,6 +51,7 @@ fun Meeting.toUi(): MeetingUi = MeetingUi(
     summary = summary,
     dateLabel = startedAt.toMeetingDateLabel(),
     durationLabel = durationSeconds.toDurationLabel(),
+    folderId = folderId,
     folder = folderName ?: "Chưa phân loại",
     folderColor = parseColor(folderColorHex),
     tags = tags,
