@@ -24,6 +24,8 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Devices
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -33,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -97,7 +100,7 @@ fun RecordingsScreen(
         ) {
             when {
                 state.isLoading -> LoadingView()
-                state.recordings.isEmpty() -> EmptyView("Chưa có file ghi âm trên thiết bị này.")
+                state.recordings.isEmpty() -> EmptyView("Chưa có file ghi âm nào.")
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -119,6 +122,7 @@ fun RecordingsScreen(
                             stageMessage = state.analysisStageMessage,
                             onTogglePlay = { viewModel.togglePlayback(recording.meetingId) },
                             onAnalyze = { viewModel.analyze(recording) },
+                            onOpenDetail = { onMeetingClick(recording.meetingId) },
                             onEdit = { editTitle = recording.title; editing = recording },
                             onDelete = { deleting = recording }
                         )
@@ -195,6 +199,7 @@ private fun RecordingCard(
     stageMessage: String?,
     onTogglePlay: () -> Unit,
     onAnalyze: () -> Unit,
+    onOpenDetail: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -248,19 +253,36 @@ private fun RecordingCard(
     ) {
         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Surface(
-                    onClick = onTogglePlay,
-                    shape = RoundedCornerShape(playBtnCorner),
-                    color = playBtnColor,
-                    modifier = Modifier.size(48.dp)
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                            contentDescription = "Nghe bản ghi",
-                            tint = playIconColor,
-                            modifier = Modifier.size(24.dp)
-                        )
+                if (recording.hasLocalAudio) {
+                    Surface(
+                        onClick = onTogglePlay,
+                        shape = RoundedCornerShape(playBtnCorner),
+                        color = playBtnColor,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                                contentDescription = "Nghe bản ghi",
+                                tint = playIconColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Devices,
+                                contentDescription = "Audio ở thiết bị khác",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.width(MeetMindSpacing.sm))
@@ -280,13 +302,23 @@ private fun RecordingCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        text = "${formatSize(recording.fileSizeBytes)} · ${recording.audioFileName}",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                        style = MaterialTheme.typography.labelSmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    if (recording.hasLocalAudio) {
+                        Text(
+                            text = "${formatSize(recording.fileSizeBytes)} · ${recording.audioFileName}",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    } else {
+                        Text(
+                            text = "Audio lưu ở thiết bị khác",
+                            color = MaterialTheme.colorScheme.tertiary,
+                            style = MaterialTheme.typography.labelSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 IconButton(onClick = onEdit, enabled = !isAnalyzing, modifier = Modifier.size(40.dp)) {
                     Icon(
@@ -323,20 +355,77 @@ private fun RecordingCard(
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )
+            } else if (recording.hasLocalAudio) {
+                if (recording.isAnalyzed) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MeetMindSpacing.xs),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        OutlinedButton(
+                            onClick = onOpenDetail,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Description,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Xem biên bản", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                        FilledTonalButton(
+                            onClick = onAnalyze,
+                            enabled = !isAnyAnalyzing,
+                            shape = CircleShape,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Phân tích lại", style = MaterialTheme.typography.labelLarge, maxLines = 1)
+                        }
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onAnalyze,
+                        enabled = !isAnyAnalyzing,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(MeetMindSpacing.xs))
+                        Text("Phân tích AI", style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             } else {
-                FilledTonalButton(
-                    onClick = onAnalyze,
-                    enabled = !isAnyAnalyzing,
-                    shape = CircleShape,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.AutoAwesome,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp)
+                if (recording.isAnalyzed) {
+                    FilledTonalButton(
+                        onClick = onOpenDetail,
+                        shape = CircleShape,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Description,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(MeetMindSpacing.xs))
+                        Text("Mở biên bản cuộc họp", style = MaterialTheme.typography.labelLarge)
+                    }
+                } else {
+                    Text(
+                        text = "Chỉ nghe và phân tích AI được trên thiết bị đã thu âm",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    Spacer(Modifier.width(MeetMindSpacing.xs))
-                    Text("Phân tích AI", style = MaterialTheme.typography.labelLarge)
                 }
             }
         }

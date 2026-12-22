@@ -6,21 +6,27 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.firestore.SetOptions
 import com.team7.meetmind.domain.error.AuthException
 import com.team7.meetmind.domain.model.RecordingResult
 import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.repository.SavedRecordingRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.tasks.await
 import java.io.File
 import java.util.Date
-import com.google.firebase.firestore.ListenerRegistration
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class SavedRecordingRepositoryImpl(
     context: Context,
     private val auth: FirebaseAuth,
@@ -31,9 +37,20 @@ class SavedRecordingRepositoryImpl(
     override val playingMeetingId: StateFlow<String?> = mutablePlayingId.asStateFlow()
     private var player: MediaPlayer? = null
 
-    override fun observeRecordings(): Flow<List<SavedRecording>> = callbackFlow {
-        val uid = auth.currentUser?.uid
-        if (uid == null) { trySend(emptyList()); close(); return@callbackFlow }
+    private fun authUidFlow(): Flow<String?> = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+            trySend(firebaseAuth.currentUser?.uid)
+        }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }.distinctUntilChanged()
+
+    override fun observeRecordings(): Flow<List<SavedRecording>> =
+        authUidFlow().flatMapLatest { uid ->
+            if (uid == null) flowOf(emptyList()) else observeUserRecordings(uid)
+        }
+
+    private fun observeUserRecordings(uid: String): Flow<List<SavedRecording>> = callbackFlow {
         val listener: ListenerRegistration = firestore.collection("users").document(uid).collection("meetings")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) close(error)
@@ -45,15 +62,22 @@ class SavedRecordingRepositoryImpl(
                         val expectedFileName = "${doc.id}.m4a"
                         if (fileName != expectedFileName) return@mapNotNull null
                         val file = File(existingFiles, expectedFileName)
-                        if (!file.isFile) return@mapNotNull null
+                        val hasLocalAudio = file.isFile && file.length() > 0L
                         val startedAt = doc.getTimestamp("startedAt")?.toDate()?.time ?: doc.getLong("startedAt") ?: 0L
+                        val title = doc.getString("title")?.takeIf { it.isNotBlank() }
+                            ?: doc.getString("recordingTitle")?.takeIf { it.isNotBlank() }
+                            ?: "Bản ghi ${Date(startedAt)}"
+                        val isAnalyzed = doc.getTimestamp("analyzedAt") != null ||
+                            !doc.getString("summary").isNullOrBlank()
                         SavedRecording(
                             meetingId = doc.id,
-                            title = doc.getString("recordingTitle") ?: "Bản ghi ${Date(startedAt)}",
+                            title = title,
                             audioFileName = fileName,
                             durationSeconds = (doc.getLong("durationSeconds") ?: 0L).toInt(),
                             startedAtMillis = startedAt,
-                            fileSizeBytes = file.length()
+                            fileSizeBytes = if (hasLocalAudio) file.length() else 0L,
+                            hasLocalAudio = hasLocalAudio,
+                            isAnalyzed = isAnalyzed
                         )
                     }.sortedByDescending { it.startedAtMillis }
                     trySend(records)
@@ -67,21 +91,33 @@ class SavedRecordingRepositoryImpl(
         val expectedName = "${result.meetingId}.m4a"
         val file = File(File(appContext.filesDir, "recordings"), expectedName)
         check(file.isFile && file.length() > 0) { "Không tìm thấy file ghi âm trên thiết bị" }
+        val defaultTitle = "Bản ghi ${Date(result.startedAtMillis)}"
+        // Không gọi .await() để offline-first: Firestore ghi ngay vào cache cục bộ và tự đồng bộ khi có mạng.
         firestore.collection("users").document(uid).collection("meetings").document(result.meetingId)
-            .set(mapOf(
-                "recordingTitle" to "Bản ghi ${Date(result.startedAtMillis)}",
-                "audioFileName" to expectedName,
-                "durationSeconds" to result.durationSeconds,
-                "startedAt" to Timestamp(Date(result.startedAtMillis)),
-                "status" to "SAVED"
-            ), com.google.firebase.firestore.SetOptions.merge())
+            .set(
+                mapOf(
+                    "title" to defaultTitle,
+                    "recordingTitle" to defaultTitle,
+                    "audioFileName" to expectedName,
+                    "durationSeconds" to result.durationSeconds,
+                    "startedAt" to Timestamp(Date(result.startedAtMillis)),
+                    "status" to "SAVED"
+                ),
+                SetOptions.merge()
+            )
     }
 
     override suspend fun rename(meetingId: String, title: String) {
         val uid = auth.currentUser?.uid ?: throw AuthException.NotSignedIn()
         val cleanTitle = title.trim()
         require(cleanTitle.isNotEmpty()) { "Tên bản ghi không được để trống" }
-        firestore.collection("users").document(uid).collection("meetings").document(meetingId).update("recordingTitle", cleanTitle).await()
+        firestore.collection("users").document(uid).collection("meetings").document(meetingId)
+            .update(
+                mapOf(
+                    "title" to cleanTitle,
+                    "recordingTitle" to cleanTitle
+                )
+            ).await()
     }
 
     override suspend fun delete(meetingId: String) {
@@ -89,13 +125,15 @@ class SavedRecordingRepositoryImpl(
         val file = File(File(appContext.filesDir, "recordings"), "$meetingId.m4a")
         if (mutablePlayingId.value == meetingId) stopPlayback()
         val doc = firestore.collection("users").document(uid).collection("meetings").document(meetingId)
-        doc.update(mapOf(
-            "audioFileName" to FieldValue.delete(),
-            "durationSeconds" to FieldValue.delete(),
-            "startedAt" to FieldValue.delete(),
-            "status" to FieldValue.delete(),
-            "recordingTitle" to FieldValue.delete()
-        )).await()
+        doc.update(
+            mapOf(
+                "audioFileName" to FieldValue.delete(),
+                "durationSeconds" to FieldValue.delete(),
+                "startedAt" to FieldValue.delete(),
+                "status" to FieldValue.delete(),
+                "recordingTitle" to FieldValue.delete()
+            )
+        ).await()
         if (file.exists() && !file.delete()) error("Không thể xóa file ghi âm")
     }
 
