@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.SessionState
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
+import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.MeetingUi
@@ -20,12 +21,15 @@ data class HomeUiState(
     val isLoading: Boolean = true,
     val userName: String = "",
     val meetings: List<MeetingUi> = emptyList(),
+    val deletingMeetingId: String? = null,
+    val transientMessage: String? = null,
     val errorMessage: String? = null
 )
 
 class HomeViewModel(
     observeSession: ObserveSessionUseCase,
-    private val observeMeetings: ObserveMeetingsUseCase
+    private val observeMeetings: ObserveMeetingsUseCase,
+    private val deleteMeetingUseCase: DeleteMeetingUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
@@ -45,6 +49,34 @@ class HomeViewModel(
     }
 
     fun refresh() = startObserving()
+
+    fun deleteMeeting(meetingId: String) {
+        if (_uiState.value.deletingMeetingId != null) return
+        _uiState.update { it.copy(deletingMeetingId = meetingId) }
+        viewModelScope.launch {
+            deleteMeetingUseCase(meetingId)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            deletingMeetingId = null,
+                            transientMessage = "Đã xóa cuộc họp"
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            deletingMeetingId = null,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onTransientMessageShown() {
+        _uiState.update { it.copy(transientMessage = null) }
+    }
 
     private fun startObserving() {
         observeJob?.cancel()

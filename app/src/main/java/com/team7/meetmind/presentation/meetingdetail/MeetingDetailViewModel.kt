@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
@@ -21,6 +22,8 @@ data class MeetingDetailUiState(
     val isLoading: Boolean = true,
     val detail: MeetingDetailUi? = null,
     val isSyncingCalendar: Boolean = false,
+    val isDeleting: Boolean = false,
+    val isDeleted: Boolean = false,
     val errorMessage: String? = null,
     /** Lỗi nhẹ (vd. đổi trạng thái việc thất bại) hiện bằng snackbar, không thay cả màn hình. */
     val transientMessage: String? = null
@@ -30,7 +33,8 @@ class MeetingDetailViewModel(
     private val meetingId: String,
     private val observeMeetingDetail: ObserveMeetingDetailUseCase,
     private val setActionItemDone: SetActionItemDoneUseCase,
-    private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase
+    private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase,
+    private val deleteMeetingUseCase: DeleteMeetingUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MeetingDetailUiState())
@@ -53,6 +57,7 @@ class MeetingDetailViewModel(
                 }
                 .collect { detail ->
                     if (detail == null) {
+                        if (_uiState.value.isDeleting || _uiState.value.isDeleted) return@collect
                         domainSuggestedEvents = emptyList()
                         _uiState.update {
                             it.copy(
@@ -122,6 +127,26 @@ class MeetingDetailViewModel(
     fun onCalendarPermissionDenied() {
         _uiState.update {
             it.copy(transientMessage = "Cần cấp quyền Lịch để tự động thêm sự kiện vào thiết bị")
+        }
+    }
+
+    fun onDeleteMeeting() {
+        if (_uiState.value.isDeleting || _uiState.value.isDeleted) return
+        _uiState.update { it.copy(isDeleting = true) }
+        viewModelScope.launch {
+            deleteMeetingUseCase(meetingId)
+                .onSuccess {
+                    observeJob?.cancel()
+                    _uiState.update { it.copy(isDeleting = false, isDeleted = true) }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isDeleting = false,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
         }
     }
 
