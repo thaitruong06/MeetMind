@@ -1,5 +1,9 @@
 package com.team7.meetmind.presentation.meetingdetail
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
@@ -28,8 +32,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -48,10 +55,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.team7.meetmind.presentation.common.EmptyView
 import com.team7.meetmind.presentation.common.ErrorView
@@ -59,6 +69,7 @@ import com.team7.meetmind.presentation.common.LoadingView
 import com.team7.meetmind.presentation.common.MeetMindTopBar
 import com.team7.meetmind.presentation.common.ParticipantStack
 import com.team7.meetmind.presentation.model.ActionItemUi
+import com.team7.meetmind.presentation.model.CalendarEventUi
 import com.team7.meetmind.presentation.model.MeetingDetailUi
 import com.team7.meetmind.presentation.model.TranscriptLineUi
 import com.team7.meetmind.presentation.theme.MeetMindMotion
@@ -81,6 +92,31 @@ fun MeetingDetailScreen(
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     val tabs = listOf("Tóm tắt", "Transcript", "Việc cần làm")
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    val calendarPermissions = arrayOf(
+        Manifest.permission.READ_CALENDAR,
+        Manifest.permission.WRITE_CALENDAR
+    )
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val allGranted = calendarPermissions.all { permission -> grants[permission] == true }
+        if (allGranted) {
+            viewModel.onAddAllSuggestedEventsToCalendar()
+        } else {
+            viewModel.onCalendarPermissionDenied()
+        }
+    }
+    val requestAddAllToCalendar: () -> Unit = {
+        val alreadyGranted = calendarPermissions.all { permission ->
+            ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
+        }
+        if (alreadyGranted) {
+            viewModel.onAddAllSuggestedEventsToCalendar()
+        } else {
+            calendarPermissionLauncher.launch(calendarPermissions)
+        }
+    }
 
     LaunchedEffect(uiState.transientMessage) {
         uiState.transientMessage?.let { message ->
@@ -134,7 +170,11 @@ fun MeetingDetailScreen(
                 else -> {
                     SegmentedTabs(tabs, selectedTab) { selectedTab = it }
                     when (selectedTab) {
-                        0 -> SummaryTab(detail)
+                        0 -> SummaryTab(
+                            detail = detail,
+                            isSyncingCalendar = uiState.isSyncingCalendar,
+                            onAddAllToCalendar = requestAddAllToCalendar
+                        )
                         1 -> TranscriptTab(detail.transcript)
                         else -> ActionItemsTab(detail.actionItems, viewModel::onToggleActionItem)
                     }
@@ -194,7 +234,11 @@ private fun SegmentedTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> 
 }
 
 @Composable
-private fun SummaryTab(detail: MeetingDetailUi) {
+private fun SummaryTab(
+    detail: MeetingDetailUi,
+    isSyncingCalendar: Boolean,
+    onAddAllToCalendar: () -> Unit
+) {
     val meeting = detail.meeting
     Column(
         modifier = Modifier
@@ -287,6 +331,15 @@ private fun SummaryTab(detail: MeetingDetailUi) {
             }
         }
 
+        if (detail.suggestedEvents.isNotEmpty()) {
+            Spacer(Modifier.height(MeetMindSpacing.xl))
+            SuggestedEventsSection(
+                events = detail.suggestedEvents,
+                isSyncing = isSyncingCalendar,
+                onAddAllClick = onAddAllToCalendar
+            )
+        }
+
         Spacer(Modifier.height(MeetMindSpacing.xl))
 
         Text(
@@ -301,6 +354,113 @@ private fun SummaryTab(detail: MeetingDetailUi) {
             ExportChip("TXT")
         }
         Spacer(Modifier.height(MeetMindSpacing.xl))
+    }
+}
+
+@Composable
+private fun SuggestedEventsSection(
+    events: List<CalendarEventUi>,
+    isSyncing: Boolean,
+    onAddAllClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = "Lịch hẹn AI đề xuất",
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge
+        )
+        Surface(
+            shape = CircleShape,
+            color = MaterialTheme.colorScheme.tertiaryContainer
+        ) {
+            Text(
+                text = "${events.size}",
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+            )
+        }
+    }
+    Spacer(Modifier.height(MeetMindSpacing.sm))
+    Column(verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.groupGap)) {
+        events.forEachIndexed { index, event ->
+            Surface(
+                shape = groupedItemShape(index = index, count = events.size),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(MeetMindSpacing.cardPadding)) {
+                    Text(
+                        text = event.dateLabel,
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = event.title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Outlined.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = event.timeLabel,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    if (event.description.isNotBlank()) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = event.description,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+    }
+    Spacer(Modifier.height(MeetMindSpacing.sm))
+    Button(
+        onClick = onAddAllClick,
+        enabled = !isSyncing,
+        shape = CircleShape,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(50.dp)
+    ) {
+        if (isSyncing) {
+            CircularProgressIndicator(
+                color = MaterialTheme.colorScheme.onPrimary,
+                strokeWidth = 2.dp,
+                strokeCap = StrokeCap.Round,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(MeetMindSpacing.xs))
+            Text("Đang thêm vào lịch...", style = MaterialTheme.typography.labelLarge)
+        } else {
+            Icon(
+                imageVector = Icons.Outlined.CalendarMonth,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(Modifier.width(MeetMindSpacing.xs))
+            Text("Thêm tất cả vào lịch (${events.size})", style = MaterialTheme.typography.labelLarge)
+        }
     }
 }
 

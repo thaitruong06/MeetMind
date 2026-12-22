@@ -22,13 +22,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -46,6 +49,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.team7.meetmind.domain.model.SavedRecording
@@ -64,6 +68,7 @@ import java.util.Date
 fun RecordingsScreen(
     onNavigate: (String) -> Unit,
     onRecordClick: () -> Unit,
+    onMeetingClick: (String) -> Unit = {},
     viewModel: RecordingsViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -72,6 +77,12 @@ fun RecordingsScreen(
     var deleting by remember { mutableStateOf<SavedRecording?>(null) }
     var editTitle by remember { mutableStateOf("") }
     LaunchedEffect(state.errorMessage) { state.errorMessage?.let { snackbar.showSnackbar(it); viewModel.onErrorShown() } }
+    LaunchedEffect(state.analyzedMeetingId) {
+        state.analyzedMeetingId?.let { id ->
+            onMeetingClick(id)
+            viewModel.onAnalyzedNavigationHandled()
+        }
+    }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -99,10 +110,15 @@ fun RecordingsScreen(
                 ) {
                     items(state.recordings, key = { it.meetingId }) { recording ->
                         val isPlaying = state.playingMeetingId == recording.meetingId
+                        val isAnalyzing = state.analyzingMeetingId == recording.meetingId
                         RecordingCard(
                             recording = recording,
                             isPlaying = isPlaying,
+                            isAnalyzing = isAnalyzing,
+                            isAnyAnalyzing = state.analyzingMeetingId != null,
+                            stageMessage = state.analysisStageMessage,
                             onTogglePlay = { viewModel.togglePlayback(recording.meetingId) },
+                            onAnalyze = { viewModel.analyze(recording) },
                             onEdit = { editTitle = recording.title; editing = recording },
                             onDelete = { deleting = recording }
                         )
@@ -174,7 +190,11 @@ fun RecordingsScreen(
 private fun RecordingCard(
     recording: SavedRecording,
     isPlaying: Boolean,
+    isAnalyzing: Boolean,
+    isAnyAnalyzing: Boolean,
+    stageMessage: String?,
     onTogglePlay: () -> Unit,
+    onAnalyze: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -226,65 +246,98 @@ private fun RecordingCard(
         border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = onTogglePlay,
-                shape = RoundedCornerShape(playBtnCorner),
-                color = playBtnColor,
-                modifier = Modifier.size(48.dp)
-            ) {
-                Box(contentAlignment = Alignment.Center) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    onClick = onTogglePlay,
+                    shape = RoundedCornerShape(playBtnCorner),
+                    color = playBtnColor,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
+                            contentDescription = "Nghe bản ghi",
+                            tint = playIconColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.width(MeetMindSpacing.sm))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = recording.title,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "${formatDuration(recording.durationSeconds)} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.startedAtMillis))}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${formatSize(recording.fileSizeBytes)} · ${recording.audioFileName}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onEdit, enabled = !isAnalyzing, modifier = Modifier.size(40.dp)) {
                     Icon(
-                        imageVector = if (isPlaying) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                        contentDescription = "Nghe bản ghi",
-                        tint = playIconColor,
-                        modifier = Modifier.size(24.dp)
+                        imageVector = Icons.Outlined.Edit,
+                        contentDescription = "Đổi tên",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                IconButton(onClick = onDelete, enabled = !isAnalyzing, modifier = Modifier.size(40.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Xóa",
+                        tint = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
-            Spacer(Modifier.width(MeetMindSpacing.sm))
-            Column(modifier = Modifier.weight(1f)) {
+
+            Spacer(Modifier.height(MeetMindSpacing.sm))
+
+            if (isAnalyzing) {
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(5.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    strokeCap = StrokeCap.Round
+                )
+                Spacer(Modifier.height(6.dp))
                 Text(
-                    text = recording.title,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = stageMessage ?: "Đang xử lý...",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
                 )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    text = "${formatDuration(recording.durationSeconds)} · ${DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(recording.startedAtMillis))}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "${formatSize(recording.fileSizeBytes)} · ${recording.audioFileName}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = "Đổi tên",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Xóa",
-                    tint = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.size(20.dp)
-                )
+            } else {
+                FilledTonalButton(
+                    onClick = onAnalyze,
+                    enabled = !isAnyAnalyzing,
+                    shape = CircleShape,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.AutoAwesome,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
+                    Text("Phân tích AI", style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
     }
