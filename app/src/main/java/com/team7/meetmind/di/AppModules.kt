@@ -6,6 +6,7 @@ import androidx.room.Room
 import com.team7.meetmind.data.ai.GeminiMeetingAnalyzer
 import com.team7.meetmind.data.ai.M4aPcmDecoder
 import com.team7.meetmind.data.ai.SherpaSpeechTranscriber
+import com.team7.meetmind.data.calendar.DeviceCalendarRepositoryImpl
 import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
 import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
 import com.team7.meetmind.data.repository.SavedRecordingRepositoryImpl
@@ -13,6 +14,7 @@ import com.team7.meetmind.data.recording.RecordingRepositoryImpl
 import com.team7.meetmind.data.repository.AuthRepositoryImpl
 import com.team7.meetmind.data.repository.MeetingRepositoryImpl
 import com.team7.meetmind.domain.repository.AuthRepository
+import com.team7.meetmind.domain.repository.DeviceCalendarRepository
 import com.team7.meetmind.domain.repository.MeetingRepository
 import com.team7.meetmind.domain.repository.FlashcardRepository
 import com.team7.meetmind.domain.repository.MeetingAiAnalyzer
@@ -25,6 +27,7 @@ import com.team7.meetmind.domain.usecase.auth.LogoutUseCase
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
 import com.team7.meetmind.domain.usecase.auth.RegisterUseCase
 import com.team7.meetmind.domain.usecase.auth.SendPasswordResetEmailUseCase
+import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
@@ -66,6 +69,7 @@ val dataModule = module {
     single { M4aPcmDecoder(androidContext()) }
     single<SpeechTranscriber> { SherpaSpeechTranscriber(androidContext(), get()) }
     single<MeetingAiAnalyzer> { GeminiMeetingAnalyzer() }
+    single<DeviceCalendarRepository> { DeviceCalendarRepositoryImpl(androidContext()) }
     single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
 
@@ -86,6 +90,7 @@ val domainModule = module {
     factoryOf(::GetUpcomingEventsUseCase)
     factoryOf(::SetActionItemDoneUseCase)
     factoryOf(::AnalyzeRecordingUseCase)
+    factoryOf(::AddEventsToDeviceCalendarUseCase)
 }
 
 /** Tầng presentation: ViewModel do Koin tạo và gắn với vòng đời màn hình. */
