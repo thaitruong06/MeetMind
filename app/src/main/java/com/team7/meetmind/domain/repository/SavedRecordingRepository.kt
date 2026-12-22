@@ -11,6 +11,7 @@ interface SavedRecordingRepository {
     suspend fun save(result: RecordingResult)
     suspend fun rename(meetingId: String, title: String)
     suspend fun delete(meetingId: String)
+    fun deleteLocalAudio(meetingId: String)
     fun play(meetingId: String)
     fun stopPlayback()
 }

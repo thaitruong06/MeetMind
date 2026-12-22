@@ -137,6 +137,14 @@ class SavedRecordingRepositoryImpl(
         if (file.exists() && !file.delete()) error("Không thể xóa file ghi âm")
     }
 
+    override fun deleteLocalAudio(meetingId: String) {
+        if (mutablePlayingId.value == meetingId) stopPlayback()
+        val file = File(File(appContext.filesDir, "recordings"), "$meetingId.m4a")
+        if (file.exists()) {
+            runCatching { file.delete() }
+        }
+    }
+
     override fun play(meetingId: String) {
         stopPlayback()
         val file = File(File(appContext.filesDir, "recordings"), "$meetingId.m4a")

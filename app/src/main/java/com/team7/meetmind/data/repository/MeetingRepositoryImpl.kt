@@ -388,6 +388,34 @@ class MeetingRepositoryImpl(
         Unit
     }.mapDataFailure()
 
+    override suspend fun deleteMeeting(meetingId: String): Result<Unit> = suspendRunCatching {
+        val user = userDoc()
+        val meetingRef = user.collection(MEETINGS).document(meetingId)
+        val transcriptCol = meetingRef.collection(TRANSCRIPT_LINES)
+        val actionItemsCol = user.collection(ACTION_ITEMS)
+        val eventsCol = user.collection(CALENDAR_EVENTS)
+
+        val (lines, items, events) = coroutineScope {
+            val linesTask = async { transcriptCol.get().await() }
+            val itemsTask = async { actionItemsCol.whereEqualTo("meetingId", meetingId).get().await() }
+            val eventsTask = async { eventsCol.whereEqualTo("meetingId", meetingId).get().await() }
+            Triple(linesTask.await(), itemsTask.await(), eventsTask.await())
+        }
+
+        val operations = mutableListOf<WriteBatch.() -> Unit>()
+        lines.documents.forEach { doc -> operations += { delete(doc.reference) } }
+        items.documents.forEach { doc -> operations += { delete(doc.reference) } }
+        events.documents.forEach { doc -> operations += { delete(doc.reference) } }
+        operations += { delete(meetingRef) }
+
+        operations.chunked(BATCH_CHUNK_SIZE).forEach { chunk ->
+            val batch = firestore.batch()
+            chunk.forEach { op -> batch.op() }
+            batch.commit().await()
+        }
+        Unit
+    }.mapDataFailure()
+
     private companion object {
         const val USERS = "users"
         const val FOLDERS = "folders"
