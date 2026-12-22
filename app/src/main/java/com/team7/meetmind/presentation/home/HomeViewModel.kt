@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.SessionState
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
-import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
+import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.MeetingUi
 import com.team7.meetmind.presentation.model.toUi
@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -24,13 +25,13 @@ data class HomeUiState(
 
 class HomeViewModel(
     observeSession: ObserveSessionUseCase,
-    private val getMeetings: GetMeetingsUseCase
+    private val observeMeetings: ObserveMeetingsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
 
-    private var refreshJob: Job? = null
+    private var observeJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -40,22 +41,27 @@ class HomeViewModel(
                 }
             }
         }
+        startObserving()
     }
 
-    /** Gọi mỗi khi màn hình hiện lại (vd. quay về từ chi tiết) để số việc cần làm luôn mới nhất. */
-    fun refresh() {
-        refreshJob?.cancel()
-        refreshJob = viewModelScope.launch {
-            // Chỉ hiện vòng xoay lần đầu; những lần sau làm mới êm, không nháy màn hình.
+    fun refresh() = startObserving()
+
+    private fun startObserving() {
+        observeJob?.cancel()
+        observeJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoading = it.meetings.isEmpty(), errorMessage = null) }
-            getMeetings()
-                .onSuccess { meetings ->
-                    _uiState.update { state ->
-                        state.copy(isLoading = false, meetings = meetings.map { it.toUi() })
-                    }
-                }
-                .onFailure { error ->
+            observeMeetings()
+                .catch { error ->
                     _uiState.update { it.copy(isLoading = false, errorMessage = error.toUserMessage()) }
+                }
+                .collect { meetings ->
+                    _uiState.update { state ->
+                        state.copy(
+                            isLoading = false,
+                            meetings = meetings.map { it.toUi() },
+                            errorMessage = null
+                        )
+                    }
                 }
         }
     }
