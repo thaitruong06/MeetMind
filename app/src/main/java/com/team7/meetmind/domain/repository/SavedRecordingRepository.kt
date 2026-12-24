@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.StateFlow
 interface SavedRecordingRepository {
     val playingMeetingId: StateFlow<String?>
     fun observeRecordings(): Flow<List<SavedRecording>>
+    fun hasLocalAudio(meetingId: String): Boolean
+    fun observeRecording(meetingId: String): Flow<SavedRecording?>
     suspend fun save(result: RecordingResult)
     suspend fun rename(meetingId: String, title: String)
     suspend fun delete(meetingId: String)
