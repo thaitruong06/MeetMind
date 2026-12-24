@@ -168,7 +168,7 @@ fun MeetingDetailScreen(
                         if (uiState.detail != null) {
                             Surface(
                                 onClick = { showDeleteDialog = true },
-                                enabled = !uiState.isDeleting,
+                                enabled = !uiState.isDeleting && !uiState.isAnalyzingAi,
                                 shape = CircleShape,
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 modifier = Modifier.size(40.dp)
@@ -214,7 +214,13 @@ fun MeetingDetailScreen(
                     when (selectedTab) {
                         0 -> SummaryTab(
                             detail = detail,
+                            hasLocalAudio = uiState.hasLocalAudio,
+                            isPlayingAudio = uiState.isPlayingAudio,
+                            isAnalyzingAi = uiState.isAnalyzingAi,
+                            analysisStageMessage = uiState.analysisStageMessage,
                             isSyncingCalendar = uiState.isSyncingCalendar,
+                            onTogglePlayAudio = viewModel::onToggleAudioPlayback,
+                            onAnalyzeAi = viewModel::onAnalyzeRecording,
                             onFolderClick = { showFolderDialog = true },
                             onAddAllToCalendar = requestAddAllToCalendar
                         )
@@ -439,11 +445,18 @@ private fun SegmentedTabs(tabs: List<String>, selected: Int, onSelect: (Int) -> 
 @Composable
 private fun SummaryTab(
     detail: MeetingDetailUi,
+    hasLocalAudio: Boolean,
+    isPlayingAudio: Boolean,
+    isAnalyzingAi: Boolean,
+    analysisStageMessage: String?,
     isSyncingCalendar: Boolean,
+    onTogglePlayAudio: () -> Unit,
+    onAnalyzeAi: () -> Unit,
     onFolderClick: () -> Unit,
     onAddAllToCalendar: () -> Unit
 ) {
     val meeting = detail.meeting
+    val isAnalyzed = meeting.summary.isNotBlank() || detail.transcript.isNotEmpty() || detail.actionItems.isNotEmpty()
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -505,6 +518,19 @@ private fun SummaryTab(
                     )
                 }
             }
+        }
+
+        if (hasLocalAudio) {
+            Spacer(Modifier.height(MeetMindSpacing.md))
+            MeetingAudioAiSection(
+                durationLabel = meeting.durationLabel,
+                isAnalyzed = isAnalyzed,
+                isPlayingAudio = isPlayingAudio,
+                isAnalyzingAi = isAnalyzingAi,
+                analysisStageMessage = analysisStageMessage,
+                onTogglePlayAudio = onTogglePlayAudio,
+                onAnalyzeAi = onAnalyzeAi
+            )
         }
 
         Spacer(Modifier.height(MeetMindSpacing.md))
