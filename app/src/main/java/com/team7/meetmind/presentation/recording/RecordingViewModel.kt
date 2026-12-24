@@ -29,23 +29,41 @@ class RecordingViewModel(
     private val _uiState = MutableStateFlow(RecordingUiState())
     val uiState: StateFlow<RecordingUiState> = _uiState.asStateFlow()
 
+    private var handledResultId: String? = null
+
     init {
         viewModelScope.launch {
             recordingRepository.session.collect { session ->
-                val completedResult = session.result
-                _uiState.update { it.copy(
-                    elapsedSeconds = session.elapsedSeconds,
-                    isPaused = session.isPaused,
-                    isRecording = session.isRecording,
-                    amplitudes = session.amplitudes,
-                    errorMessage = session.errorMessage,
-                    result = it.result,
-                    isSavingMetadata = completedResult != null && it.result == null
-                ) }
-                if (completedResult != null && _uiState.value.result == null) {
+                val completedResult = session.result?.takeIf { it.meetingId != handledResultId }
+                _uiState.update { state ->
+                    state.copy(
+                        elapsedSeconds = session.elapsedSeconds,
+                        isPaused = session.isPaused,
+                        isRecording = session.isRecording,
+                        amplitudes = session.amplitudes,
+                        errorMessage = if (session.isRecording) {
+                            session.errorMessage
+                        } else {
+                            session.errorMessage ?: state.errorMessage
+                        },
+                        isSavingMetadata = completedResult != null || state.isSavingMetadata
+                    )
+                }
+                if (completedResult != null) {
+                    handledResultId = completedResult.meetingId
+                    recordingRepository.consumeResult()
                     runCatching { manageSavedRecordings.save(completedResult) }
-                        .onSuccess { _uiState.update { it.copy(result = completedResult, isSavingMetadata = false) } }
-                        .onFailure { e -> _uiState.update { it.copy(result = completedResult, isSavingMetadata = false, errorMessage = e.message ?: "Không lưu được thông tin bản ghi") } }
+                        .onSuccess {
+                            _uiState.update { it.copy(result = completedResult, isSavingMetadata = false) }
+                        }
+                        .onFailure { e ->
+                            _uiState.update {
+                                it.copy(
+                                    isSavingMetadata = false,
+                                    errorMessage = e.message ?: "Không lưu được thông tin bản ghi"
+                                )
+                            }
+                        }
                 }
             }
         }
@@ -59,4 +77,8 @@ class RecordingViewModel(
     fun onPermissionDenied() { _uiState.update { it.copy(errorMessage = "Cần cấp quyền microphone để ghi âm") } }
     fun onTogglePause() { if (_uiState.value.isRecording) recordingRepository.pauseOrResume() }
     fun onStop() { recordingRepository.stop() }
+    fun onResultHandled() {
+        recordingRepository.consumeResult()
+        _uiState.update { it.copy(result = null) }
+    }
 }
