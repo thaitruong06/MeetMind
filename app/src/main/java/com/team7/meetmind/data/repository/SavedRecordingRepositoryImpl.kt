@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.io.File
 import java.util.Date
@@ -48,6 +49,21 @@ class SavedRecordingRepositoryImpl(
     override fun observeRecordings(): Flow<List<SavedRecording>> =
         authUidFlow().flatMapLatest { uid ->
             if (uid == null) flowOf(emptyList()) else observeUserRecordings(uid)
+        }
+
+    override fun hasLocalAudio(meetingId: String): Boolean {
+        if (meetingId.isBlank()) return false
+        val file = File(File(appContext.filesDir, "recordings"), "$meetingId.m4a")
+        return file.isFile && file.length() > 0L
+    }
+
+    override fun observeRecording(meetingId: String): Flow<SavedRecording?> =
+        if (meetingId.isBlank()) {
+            flowOf(null)
+        } else {
+            observeRecordings()
+                .map { records -> records.firstOrNull { it.meetingId == meetingId } }
+                .distinctUntilChanged()
         }
 
     private fun observeUserRecordings(uid: String): Flow<List<SavedRecording>> = callbackFlow {

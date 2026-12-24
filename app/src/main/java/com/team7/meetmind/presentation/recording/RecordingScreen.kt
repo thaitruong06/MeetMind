@@ -82,7 +82,12 @@ fun RecordingScreen(
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) viewModel.startRecording()
         else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
     }
-    LaunchedEffect(uiState.result) { uiState.result?.let(onStop) }
+    LaunchedEffect(uiState.result) {
+        uiState.result?.let { result ->
+            viewModel.onResultHandled()
+            onStop(result)
+        }
+    }
 
     val isLive = uiState.isRecording && !uiState.isPaused
     val pulseTransition = rememberInfiniteTransition(label = "recPulse")

@@ -8,4 +8,5 @@ interface RecordingRepository {
     fun start()
     fun pauseOrResume()
     fun stop()
+    fun consumeResult()
 }

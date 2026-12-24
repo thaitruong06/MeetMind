@@ -131,14 +131,10 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
         composable(Routes.RECORDING) {
             RecordingScreen(
                 onStop = { result ->
-                    navController.previousBackStackEntry?.savedStateHandle?.apply {
-                        set("recording_meeting_id", result.meetingId)
-                        set("recording_file_name", result.fileName)
-                        set("recording_local_file_path", result.localFilePath)
-                        set("recording_duration_seconds", result.durationSeconds)
-                        set("recording_file_size_bytes", result.fileSizeBytes)
+                    navController.navigate(Routes.meetingDetail(result.meetingId)) {
+                        popUpTo(Routes.RECORDING) { inclusive = true }
+                        launchSingleTop = true
                     }
-                    navController.popBackStack()
                 },
                 onExit = { navController.popBackStack() }
             )
