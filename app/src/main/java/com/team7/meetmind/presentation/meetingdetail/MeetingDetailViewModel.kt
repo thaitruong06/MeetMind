@@ -3,13 +3,17 @@ package com.team7.meetmind.presentation.meetingdetail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
+import com.team7.meetmind.domain.model.ExportFormat
+import com.team7.meetmind.domain.model.ExportedFile
 import com.team7.meetmind.domain.model.Meeting
+import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
 import com.team7.meetmind.domain.usecase.meeting.AssignMeetingFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
+import com.team7.meetmind.domain.usecase.meeting.ExportMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
@@ -34,6 +38,9 @@ data class MeetingDetailUiState(
     val isPlayingAudio: Boolean = false,
     val isAnalyzingAi: Boolean = false,
     val analysisStageMessage: String? = null,
+    val exportingFormat: ExportFormat? = null,
+    val exportedFileToShare: ExportedFile? = null,
+    val shareSummaryText: String? = null,
     val isUpdatingFolder: Boolean = false,
     val isSyncingCalendar: Boolean = false,
     val isDeleting: Boolean = false,
@@ -52,7 +59,8 @@ class MeetingDetailViewModel(
     private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase,
     private val deleteMeetingUseCase: DeleteMeetingUseCase,
     private val manageSavedRecordings: ManageSavedRecordingsUseCase,
-    private val analyzeRecordingUseCase: AnalyzeRecordingUseCase
+    private val analyzeRecordingUseCase: AnalyzeRecordingUseCase,
+    private val exportMeetingUseCase: ExportMeetingUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MeetingDetailUiState())
@@ -60,6 +68,7 @@ class MeetingDetailViewModel(
 
     private var domainSuggestedEvents: List<CalendarEvent> = emptyList()
     private var domainMeeting: Meeting? = null
+    private var domainDetail: MeetingDetail? = null
     private var cachedSavedRecording: SavedRecording? = null
     private var observeJob: Job? = null
 
@@ -102,6 +111,7 @@ class MeetingDetailViewModel(
                         if (_uiState.value.isDeleting || _uiState.value.isDeleted) return@collect
                         domainSuggestedEvents = emptyList()
                         domainMeeting = null
+                        domainDetail = null
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
@@ -112,6 +122,7 @@ class MeetingDetailViewModel(
                     } else {
                         domainSuggestedEvents = detail.suggestedEvents
                         domainMeeting = detail.meeting
+                        domainDetail = detail
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
@@ -301,11 +312,61 @@ class MeetingDetailViewModel(
         }
     }
 
+    fun onExportMeeting(format: ExportFormat) {
+        if (_uiState.value.exportingFormat != null || _uiState.value.isAnalyzingAi) return
+        val currentDetail = domainDetail
+        if (currentDetail == null) {
+            _uiState.update { it.copy(transientMessage = "Chưa tải xong dữ liệu cuộc họp để xuất file") }
+            return
+        }
+        _uiState.update { it.copy(exportingFormat = format, transientMessage = null) }
+        viewModelScope.launch {
+            exportMeetingUseCase(currentDetail, format)
+                .onSuccess { exported ->
+                    _uiState.update {
+                        it.copy(
+                            exportingFormat = null,
+                            exportedFileToShare = exported
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            exportingFormat = null,
+                            transientMessage = error.message ?: "Không thể xuất file ${format.label}"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onShareSummaryClick() {
+        val currentDetail = domainDetail ?: return
+        val summaryText = exportMeetingUseCase.buildShareSummary(currentDetail)
+        _uiState.update { it.copy(shareSummaryText = summaryText) }
+    }
+
+    fun onExportedFileShareHandled() {
+        _uiState.update { it.copy(exportedFileToShare = null) }
+    }
+
+    fun onShareSummaryHandled() {
+        _uiState.update { it.copy(shareSummaryText = null) }
+    }
+
     fun onTransientMessageShown() {
         _uiState.update { it.copy(transientMessage = null) }
     }
 
     private fun setLocalDone(actionItemId: String, done: Boolean) {
+        domainDetail = domainDetail?.let { detail ->
+            detail.copy(
+                actionItems = detail.actionItems.map { item ->
+                    if (item.id == actionItemId) item.copy(done = done) else item
+                }
+            )
+        }
         _uiState.update { state ->
             val detail = state.detail ?: return@update state
             state.copy(
