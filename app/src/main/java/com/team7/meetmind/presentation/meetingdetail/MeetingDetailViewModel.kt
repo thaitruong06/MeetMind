@@ -3,12 +3,17 @@ package com.team7.meetmind.presentation.meetingdetail
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
+import com.team7.meetmind.domain.model.Meeting
+import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
+import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
 import com.team7.meetmind.domain.usecase.meeting.AssignMeetingFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
+import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.FolderUi
 import com.team7.meetmind.presentation.model.MeetingDetailUi
@@ -25,6 +30,10 @@ data class MeetingDetailUiState(
     val isLoading: Boolean = true,
     val detail: MeetingDetailUi? = null,
     val folders: List<FolderUi> = emptyList(),
+    val hasLocalAudio: Boolean = false,
+    val isPlayingAudio: Boolean = false,
+    val isAnalyzingAi: Boolean = false,
+    val analysisStageMessage: String? = null,
     val isUpdatingFolder: Boolean = false,
     val isSyncingCalendar: Boolean = false,
     val isDeleting: Boolean = false,
@@ -41,22 +50,41 @@ class MeetingDetailViewModel(
     private val assignMeetingFolderUseCase: AssignMeetingFolderUseCase,
     private val setActionItemDone: SetActionItemDoneUseCase,
     private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase,
-    private val deleteMeetingUseCase: DeleteMeetingUseCase
+    private val deleteMeetingUseCase: DeleteMeetingUseCase,
+    private val manageSavedRecordings: ManageSavedRecordingsUseCase,
+    private val analyzeRecordingUseCase: AnalyzeRecordingUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MeetingDetailUiState())
     val uiState: StateFlow<MeetingDetailUiState> = _uiState.asStateFlow()
 
     private var domainSuggestedEvents: List<CalendarEvent> = emptyList()
+    private var domainMeeting: Meeting? = null
+    private var cachedSavedRecording: SavedRecording? = null
     private var observeJob: Job? = null
 
     init {
+        _uiState.update { it.copy(hasLocalAudio = manageSavedRecordings.hasLocalAudio(meetingId)) }
         load()
         viewModelScope.launch {
             observeFolders()
                 .catch { /* giữ danh sách thư mục hiện tại nếu lỗi nhẹ */ }
                 .collect { folders ->
                     _uiState.update { it.copy(folders = folders.map { f -> f.toUi() }) }
+                }
+        }
+        viewModelScope.launch {
+            manageSavedRecordings.playingMeetingId.collect { playingId ->
+                _uiState.update { it.copy(isPlayingAudio = playingId == meetingId) }
+            }
+        }
+        viewModelScope.launch {
+            manageSavedRecordings.observeById(meetingId)
+                .catch { /* giữ trạng thái kiểm tra file cục bộ */ }
+                .collect { record ->
+                    cachedSavedRecording = record
+                    val localAvailable = record?.hasLocalAudio ?: manageSavedRecordings.hasLocalAudio(meetingId)
+                    _uiState.update { it.copy(hasLocalAudio = localAvailable) }
                 }
         }
     }
@@ -73,6 +101,7 @@ class MeetingDetailViewModel(
                     if (detail == null) {
                         if (_uiState.value.isDeleting || _uiState.value.isDeleted) return@collect
                         domainSuggestedEvents = emptyList()
+                        domainMeeting = null
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
@@ -82,10 +111,12 @@ class MeetingDetailViewModel(
                         }
                     } else {
                         domainSuggestedEvents = detail.suggestedEvents
+                        domainMeeting = detail.meeting
                         _uiState.update {
                             it.copy(
                                 isLoading = false,
                                 detail = detail.toUi(),
+                                hasLocalAudio = manageSavedRecordings.hasLocalAudio(meetingId),
                                 errorMessage = null
                             )
                         }
@@ -144,8 +175,86 @@ class MeetingDetailViewModel(
         }
     }
 
+    fun onToggleAudioPlayback() {
+        if (_uiState.value.isAnalyzingAi) return
+        if (!manageSavedRecordings.hasLocalAudio(meetingId)) {
+            _uiState.update {
+                it.copy(
+                    hasLocalAudio = false,
+                    transientMessage = "Không tìm thấy file ghi âm trên thiết bị này"
+                )
+            }
+            return
+        }
+        if (manageSavedRecordings.playingMeetingId.value == meetingId) {
+            manageSavedRecordings.stopPlayback()
+        } else {
+            manageSavedRecordings.play(meetingId)
+        }
+    }
+
+    fun onAnalyzeRecording() {
+        if (_uiState.value.isAnalyzingAi || _uiState.value.isDeleting) return
+        if (!manageSavedRecordings.hasLocalAudio(meetingId)) {
+            _uiState.update {
+                it.copy(
+                    hasLocalAudio = false,
+                    transientMessage = "Không tìm thấy file ghi âm trên thiết bị này để phân tích"
+                )
+            }
+            return
+        }
+        if (manageSavedRecordings.playingMeetingId.value == meetingId) {
+            manageSavedRecordings.stopPlayback()
+        }
+        val currentMeeting = domainMeeting
+        val targetRecording = cachedSavedRecording ?: SavedRecording(
+            meetingId = meetingId,
+            title = currentMeeting?.title?.takeIf { it.isNotBlank() } ?: "Cuộc họp",
+            audioFileName = "$meetingId.m4a",
+            durationSeconds = currentMeeting?.durationSeconds ?: 0,
+            startedAtMillis = currentMeeting?.startedAt?.toEpochMilli() ?: System.currentTimeMillis(),
+            fileSizeBytes = 0L,
+            hasLocalAudio = true,
+            isAnalyzed = !currentMeeting?.summary.isNullOrBlank()
+        )
+        _uiState.update {
+            it.copy(
+                isAnalyzingAi = true,
+                analysisStageMessage = "Đang chuẩn bị phân tích...",
+                transientMessage = null
+            )
+        }
+        viewModelScope.launch {
+            analyzeRecordingUseCase(targetRecording) { stage ->
+                val message = when (stage) {
+                    AnalysisStage.TRANSCRIBING -> "Đang chuyển giọng nói sang văn bản..."
+                    AnalysisStage.ANALYZING -> "AI đang tóm tắt & lên kế hoạch lịch..."
+                    AnalysisStage.SAVING -> "Đang lưu kết quả cuộc họp..."
+                }
+                _uiState.update { it.copy(analysisStageMessage = message) }
+            }.onSuccess {
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingAi = false,
+                        analysisStageMessage = null,
+                        transientMessage = "Đã hoàn tất phân tích biên bản bằng AI"
+                    )
+                }
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isAnalyzingAi = false,
+                        analysisStageMessage = null,
+                        transientMessage = error.message ?: "Không phân tích được bản ghi âm"
+                    )
+                }
+            }
+        }
+    }
+
     fun onDeleteMeeting() {
-        if (_uiState.value.isDeleting || _uiState.value.isDeleted) return
+        if (_uiState.value.isDeleting || _uiState.value.isDeleted || _uiState.value.isAnalyzingAi) return
         _uiState.update { it.copy(isDeleting = true) }
         viewModelScope.launch {
             deleteMeetingUseCase(meetingId)
@@ -205,5 +314,12 @@ class MeetingDetailViewModel(
                 )
             )
         }
+    }
+
+    override fun onCleared() {
+        if (manageSavedRecordings.playingMeetingId.value == meetingId) {
+            manageSavedRecordings.stopPlayback()
+        }
+        super.onCleared()
     }
 }

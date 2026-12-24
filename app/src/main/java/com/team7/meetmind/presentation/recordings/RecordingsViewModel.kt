@@ -80,6 +80,9 @@ class RecordingsViewModel(
             return
         }
         if (_uiState.value.analyzingMeetingId != null) return
+        if (_uiState.value.playingMeetingId == recording.meetingId) {
+            manageRecordings.stopPlayback()
+        }
         _uiState.update {
             it.copy(
                 analyzingMeetingId = recording.meetingId,
@@ -120,4 +123,11 @@ class RecordingsViewModel(
     }
 
     fun onErrorShown() { _uiState.update { it.copy(errorMessage = null) } }
+
+    override fun onCleared() {
+        if (_uiState.value.playingMeetingId != null) {
+            manageRecordings.stopPlayback()
+        }
+        super.onCleared()
+    }
 }
