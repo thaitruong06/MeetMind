@@ -1,6 +1,7 @@
 package com.team7.meetmind.presentation.meetingdetail
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -68,7 +69,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.team7.meetmind.domain.model.ExportFormat
 import com.team7.meetmind.presentation.common.EmptyView
 import com.team7.meetmind.presentation.common.ErrorView
 import com.team7.meetmind.presentation.common.LoadingView
@@ -88,6 +91,7 @@ import com.team7.meetmind.presentation.theme.StateSuccess
 import com.team7.meetmind.presentation.theme.groupedItemShape
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import java.io.File
 
 @Composable
 fun MeetingDetailScreen(
@@ -133,6 +137,42 @@ fun MeetingDetailScreen(
             viewModel.onTransientMessageShown()
         }
     }
+    LaunchedEffect(uiState.exportedFileToShare) {
+        uiState.exportedFileToShare?.let { exported ->
+            runCatching {
+                val uri = FileProvider.getUriForFile(
+                    context,
+                    "${context.packageName}.fileprovider",
+                    File(exported.path)
+                )
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = exported.mimeType
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, uiState.detail?.meeting?.title ?: exported.fileName)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, "Xuất biên bản ${exported.format.label}"))
+            }.onFailure { error ->
+                snackbarHostState.showSnackbar(error.message ?: "Không thể mở chia sẻ file ${exported.format.label}")
+            }
+            viewModel.onExportedFileShareHandled()
+        }
+    }
+    LaunchedEffect(uiState.shareSummaryText) {
+        uiState.shareSummaryText?.let { summaryText ->
+            runCatching {
+                val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, uiState.detail?.meeting?.title ?: "Biên bản cuộc họp")
+                    putExtra(Intent.EXTRA_TEXT, summaryText)
+                }
+                context.startActivity(Intent.createChooser(sendIntent, "Chia sẻ biên bản cuộc họp"))
+            }.onFailure { error ->
+                snackbarHostState.showSnackbar(error.message ?: "Không thể chia sẻ biên bản")
+            }
+            viewModel.onShareSummaryHandled()
+        }
+    }
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) onBack()
     }
@@ -151,7 +191,8 @@ fun MeetingDetailScreen(
                         modifier = Modifier.padding(end = MeetMindSpacing.md)
                     ) {
                         Surface(
-                            onClick = { /* TODO: xuất PDF/Word/TXT, chia sẻ */ },
+                            onClick = viewModel::onShareSummaryClick,
+                            enabled = uiState.detail != null && !uiState.isAnalyzingAi,
                             shape = CircleShape,
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             modifier = Modifier.size(40.dp)
@@ -218,9 +259,11 @@ fun MeetingDetailScreen(
                             isPlayingAudio = uiState.isPlayingAudio,
                             isAnalyzingAi = uiState.isAnalyzingAi,
                             analysisStageMessage = uiState.analysisStageMessage,
+                            exportingFormat = uiState.exportingFormat,
                             isSyncingCalendar = uiState.isSyncingCalendar,
                             onTogglePlayAudio = viewModel::onToggleAudioPlayback,
                             onAnalyzeAi = viewModel::onAnalyzeRecording,
+                            onExportClick = viewModel::onExportMeeting,
                             onFolderClick = { showFolderDialog = true },
                             onAddAllToCalendar = requestAddAllToCalendar
                         )
@@ -449,9 +492,11 @@ private fun SummaryTab(
     isPlayingAudio: Boolean,
     isAnalyzingAi: Boolean,
     analysisStageMessage: String?,
+    exportingFormat: ExportFormat?,
     isSyncingCalendar: Boolean,
     onTogglePlayAudio: () -> Unit,
     onAnalyzeAi: () -> Unit,
+    onExportClick: (ExportFormat) -> Unit,
     onFolderClick: () -> Unit,
     onAddAllToCalendar: () -> Unit
 ) {
@@ -591,9 +636,24 @@ private fun SummaryTab(
         )
         Spacer(Modifier.height(MeetMindSpacing.sm))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ExportChip("PDF")
-            ExportChip("Word")
-            ExportChip("TXT")
+            ExportChip(
+                format = ExportFormat.PDF,
+                isExporting = exportingFormat == ExportFormat.PDF,
+                enabled = exportingFormat == null && !isAnalyzingAi,
+                onClick = { onExportClick(ExportFormat.PDF) }
+            )
+            ExportChip(
+                format = ExportFormat.DOCX,
+                isExporting = exportingFormat == ExportFormat.DOCX,
+                enabled = exportingFormat == null && !isAnalyzingAi,
+                onClick = { onExportClick(ExportFormat.DOCX) }
+            )
+            ExportChip(
+                format = ExportFormat.TXT,
+                isExporting = exportingFormat == ExportFormat.TXT,
+                enabled = exportingFormat == null && !isAnalyzingAi,
+                onClick = { onExportClick(ExportFormat.TXT) }
+            )
         }
         Spacer(Modifier.height(MeetMindSpacing.xl))
     }
@@ -707,9 +767,15 @@ private fun SuggestedEventsSection(
 }
 
 @Composable
-private fun ExportChip(label: String) {
+private fun ExportChip(
+    format: ExportFormat,
+    isExporting: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
     Surface(
-        onClick = { /* TODO: xuất file */ },
+        onClick = onClick,
+        enabled = enabled,
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
@@ -718,15 +784,24 @@ private fun ExportChip(label: String) {
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Description,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp)
-            )
+            if (isExporting) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 2.dp,
+                    strokeCap = StrokeCap.Round,
+                    modifier = Modifier.size(16.dp)
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.Description,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
             Spacer(Modifier.width(6.dp))
             Text(
-                text = label,
+                text = format.label,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.labelLarge
             )
