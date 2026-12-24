@@ -161,13 +161,18 @@ class SavedRecordingRepositoryImpl(
 
     override fun play(meetingId: String) {
         stopPlayback()
+        if (!hasLocalAudio(meetingId)) return
         val file = File(File(appContext.filesDir, "recordings"), "$meetingId.m4a")
-        if (!file.isFile) return
         runCatching {
             MediaPlayer().also { media ->
                 player = media
                 media.setDataSource(file.absolutePath)
-                media.setOnPreparedListener { it.start(); mutablePlayingId.value = meetingId }
+                media.setOnPreparedListener { prepared ->
+                    if (player === prepared) {
+                        prepared.start()
+                        mutablePlayingId.value = meetingId
+                    }
+                }
                 media.setOnCompletionListener { stopPlayback() }
                 media.setOnErrorListener { _, _, _ -> stopPlayback(); true }
                 media.prepareAsync()
@@ -176,8 +181,15 @@ class SavedRecordingRepositoryImpl(
     }
 
     override fun stopPlayback() {
-        player?.let { runCatching { it.stop() }; it.release() }
+        val active = player
         player = null
         mutablePlayingId.value = null
+        active?.let { media ->
+            media.setOnPreparedListener(null)
+            media.setOnCompletionListener(null)
+            media.setOnErrorListener(null)
+            runCatching { media.stop() }
+            runCatching { media.release() }
+        }
     }
 }
