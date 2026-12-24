@@ -9,14 +9,17 @@ import com.team7.meetmind.domain.model.Meeting
 import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.meeting.AddActionItemUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
 import com.team7.meetmind.domain.usecase.meeting.AssignMeetingFolderUseCase
+import com.team7.meetmind.domain.usecase.meeting.DeleteActionItemUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ExportMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.SetActionItemDoneUseCase
+import com.team7.meetmind.domain.usecase.meeting.UpdateMeetingInfoUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.FolderUi
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 data class MeetingDetailUiState(
     val isLoading: Boolean = true,
@@ -42,6 +46,7 @@ data class MeetingDetailUiState(
     val exportedFileToShare: ExportedFile? = null,
     val shareSummaryText: String? = null,
     val isUpdatingFolder: Boolean = false,
+    val isMutatingMeeting: Boolean = false,
     val isSyncingCalendar: Boolean = false,
     val isDeleting: Boolean = false,
     val isDeleted: Boolean = false,
@@ -60,7 +65,10 @@ class MeetingDetailViewModel(
     private val deleteMeetingUseCase: DeleteMeetingUseCase,
     private val manageSavedRecordings: ManageSavedRecordingsUseCase,
     private val analyzeRecordingUseCase: AnalyzeRecordingUseCase,
-    private val exportMeetingUseCase: ExportMeetingUseCase
+    private val exportMeetingUseCase: ExportMeetingUseCase,
+    private val updateMeetingInfoUseCase: UpdateMeetingInfoUseCase,
+    private val addActionItemUseCase: AddActionItemUseCase,
+    private val deleteActionItemUseCase: DeleteActionItemUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MeetingDetailUiState())
@@ -353,6 +361,85 @@ class MeetingDetailViewModel(
 
     fun onShareSummaryHandled() {
         _uiState.update { it.copy(shareSummaryText = null) }
+    }
+
+    fun onUpdateMeetingInfo(title: String, summary: String, onSaved: () -> Unit = {}) {
+        if (_uiState.value.isMutatingMeeting || _uiState.value.isAnalyzingAi) return
+        _uiState.update { it.copy(isMutatingMeeting = true) }
+        viewModelScope.launch {
+            updateMeetingInfoUseCase(meetingId, title, summary)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = "Đã cập nhật nội dung cuộc họp"
+                        )
+                    }
+                    onSaved()
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onAddActionItem(
+        content: String,
+        assignee: String,
+        dueDate: LocalDate?,
+        onAdded: () -> Unit = {}
+    ) {
+        if (_uiState.value.isMutatingMeeting) return
+        _uiState.update { it.copy(isMutatingMeeting = true) }
+        viewModelScope.launch {
+            addActionItemUseCase(meetingId, content, assignee, dueDate)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = "Đã thêm việc cần làm"
+                        )
+                    }
+                    onAdded()
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onDeleteActionItem(actionItemId: String) {
+        if (_uiState.value.isMutatingMeeting) return
+        _uiState.update { it.copy(isMutatingMeeting = true) }
+        viewModelScope.launch {
+            deleteActionItemUseCase(actionItemId)
+                .onSuccess {
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = "Đã xóa việc cần làm"
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isMutatingMeeting = false,
+                            transientMessage = error.toUserMessage()
+                        )
+                    }
+                }
+        }
     }
 
     fun onTransientMessageShown() {
