@@ -9,6 +9,7 @@ import com.team7.meetmind.data.ai.GeminiMeetingAnalyzer
 import com.team7.meetmind.data.ai.M4aPcmDecoder
 import com.team7.meetmind.data.ai.SherpaSpeechTranscriber
 import com.team7.meetmind.data.calendar.DeviceCalendarRepositoryImpl
+import com.team7.meetmind.data.export.AndroidMeetingExporter
 import com.team7.meetmind.data.local.CloudSyncPreferences
 import com.team7.meetmind.data.local.flashcard.FlashcardDatabase
 import com.team7.meetmind.data.repository.FlashcardRepositoryImpl
@@ -21,6 +22,7 @@ import com.team7.meetmind.domain.repository.DeviceCalendarRepository
 import com.team7.meetmind.domain.repository.MeetingRepository
 import com.team7.meetmind.domain.repository.FlashcardRepository
 import com.team7.meetmind.domain.repository.MeetingAiAnalyzer
+import com.team7.meetmind.domain.repository.MeetingExporter
 import com.team7.meetmind.domain.repository.SavedRecordingRepository
 import com.team7.meetmind.domain.repository.SpeechTranscriber
 import com.team7.meetmind.domain.repository.RecordingRepository
@@ -37,6 +39,7 @@ import com.team7.meetmind.domain.usecase.meeting.AssignMeetingFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.CreateFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteFolderUseCase
 import com.team7.meetmind.domain.usecase.meeting.DeleteMeetingUseCase
+import com.team7.meetmind.domain.usecase.meeting.ExportMeetingUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetFoldersUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingDetailUseCase
 import com.team7.meetmind.domain.usecase.meeting.GetMeetingsUseCase
@@ -90,6 +93,7 @@ val dataModule = module {
     single<SpeechTranscriber> { SherpaSpeechTranscriber(androidContext(), get()) }
     single<MeetingAiAnalyzer> { GeminiMeetingAnalyzer() }
     single<DeviceCalendarRepository> { DeviceCalendarRepositoryImpl(androidContext()) }
+    single<MeetingExporter> { AndroidMeetingExporter(androidContext()) }
     single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
 
@@ -118,6 +122,7 @@ val domainModule = module {
     factoryOf(::CreateFolderUseCase)
     factoryOf(::DeleteFolderUseCase)
     factoryOf(::AssignMeetingFolderUseCase)
+    factoryOf(::ExportMeetingUseCase)
     factoryOf(::AddEventsToDeviceCalendarUseCase)
 }
 
