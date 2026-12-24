@@ -21,6 +21,7 @@ import com.team7.meetmind.data.remote.dto.toMeetingDto
 import com.team7.meetmind.data.remote.dto.toTranscriptLineDto
 import com.team7.meetmind.domain.error.AuthException
 import com.team7.meetmind.domain.error.DataException
+import com.team7.meetmind.domain.model.ActionItem
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.model.Folder
 import com.team7.meetmind.domain.model.Meeting
@@ -40,6 +41,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
 import java.time.Instant
+import java.time.LocalDate
 import java.util.Date
 
 /**
@@ -304,6 +306,62 @@ class MeetingRepositoryImpl(
             Unit
         }.mapDataFailure()
 
+    override suspend fun updateMeetingInfo(
+        meetingId: String,
+        title: String,
+        summary: String
+    ): Result<Unit> = suspendRunCatching {
+        val cleanTitle = title.trim()
+        require(cleanTitle.isNotEmpty()) { "Tiêu đề cuộc họp không được để trống" }
+        val cleanSummary = summary.trim()
+        userDoc().collection(MEETINGS).document(meetingId)
+            .set(
+                mapOf(
+                    "title" to cleanTitle,
+                    "recordingTitle" to cleanTitle,
+                    "summary" to cleanSummary
+                ),
+                SetOptions.merge()
+            ).await()
+        Unit
+    }.mapDataFailure()
+
+    override suspend fun addActionItem(
+        meetingId: String,
+        content: String,
+        assignee: String,
+        dueDate: LocalDate?
+    ): Result<ActionItem> = suspendRunCatching {
+        val cleanContent = content.trim()
+        require(cleanContent.isNotEmpty()) { "Nội dung công việc không được để trống" }
+        val cleanAssignee = assignee.trim().ifBlank { DEFAULT_ASSIGNEE }
+        val docRef = userDoc().collection(ACTION_ITEMS).document()
+        docRef.set(
+            mapOf(
+                "meetingId" to meetingId,
+                "content" to cleanContent,
+                "assignee" to cleanAssignee,
+                "dueDate" to dueDate?.toString(),
+                "done" to false,
+                "createdAt" to Timestamp.now()
+            )
+        ).await()
+        ActionItem(
+            id = docRef.id,
+            content = cleanContent,
+            assignee = cleanAssignee,
+            dueDate = dueDate,
+            done = false
+        )
+    }.mapDataFailure()
+
+    override suspend fun deleteActionItem(actionItemId: String): Result<Unit> =
+        suspendRunCatching {
+            require(actionItemId.isNotBlank()) { "Mã công việc không hợp lệ" }
+            userDoc().collection(ACTION_ITEMS).document(actionItemId).delete().await()
+            Unit
+        }.mapDataFailure()
+
     override suspend fun saveAiAnalysis(
         meetingId: String,
         startedAt: Instant,
@@ -481,5 +539,6 @@ class MeetingRepositoryImpl(
         const val CALENDAR_EVENTS = "calendarEvents"
         const val BATCH_CHUNK_SIZE = 450
         const val DEFAULT_FOLDER_COLOR = "#5B5FEF"
+        const val DEFAULT_ASSIGNEE = "Chưa giao"
     }
 }

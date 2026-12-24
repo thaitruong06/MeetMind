@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.IosShare
@@ -37,13 +38,16 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -103,6 +107,9 @@ fun MeetingDetailScreen(
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showFolderDialog by remember { mutableStateOf(false) }
+    var showEditInfoDialog by remember { mutableStateOf(false) }
+    var showAddActionDialog by remember { mutableStateOf(false) }
+    var deletingActionItem by remember { mutableStateOf<ActionItemUi?>(null) }
     val tabs = listOf("Tóm tắt", "Transcript", "Việc cần làm")
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
@@ -264,11 +271,17 @@ fun MeetingDetailScreen(
                             onTogglePlayAudio = viewModel::onToggleAudioPlayback,
                             onAnalyzeAi = viewModel::onAnalyzeRecording,
                             onExportClick = viewModel::onExportMeeting,
+                            onEditInfoClick = { showEditInfoDialog = true },
                             onFolderClick = { showFolderDialog = true },
                             onAddAllToCalendar = requestAddAllToCalendar
                         )
                         1 -> TranscriptTab(detail.transcript)
-                        else -> ActionItemsTab(detail.actionItems, viewModel::onToggleActionItem)
+                        else -> ActionItemsTab(
+                            items = detail.actionItems,
+                            onToggle = viewModel::onToggleActionItem,
+                            onAddClick = { showAddActionDialog = true },
+                            onDeleteClick = { deletingActionItem = it }
+                        )
                     }
                 }
             }
@@ -283,6 +296,47 @@ fun MeetingDetailScreen(
             onSelectFolder = { folderId ->
                 showFolderDialog = false
                 viewModel.onAssignFolder(folderId)
+            }
+        )
+    }
+
+    if (showEditInfoDialog) {
+        val currentMeeting = uiState.detail?.meeting
+        if (currentMeeting != null) {
+            EditMeetingInfoDialog(
+                initialTitle = currentMeeting.title,
+                initialSummary = currentMeeting.summary,
+                isSubmitting = uiState.isMutatingMeeting,
+                onDismiss = { showEditInfoDialog = false },
+                onConfirm = { title, summary ->
+                    viewModel.onUpdateMeetingInfo(title, summary) {
+                        showEditInfoDialog = false
+                    }
+                }
+            )
+        }
+    }
+
+    if (showAddActionDialog) {
+        AddActionItemDialog(
+            isSubmitting = uiState.isMutatingMeeting,
+            onDismiss = { showAddActionDialog = false },
+            onConfirm = { content, assignee, dueDate ->
+                viewModel.onAddActionItem(content, assignee, dueDate) {
+                    showAddActionDialog = false
+                }
+            }
+        )
+    }
+
+    deletingActionItem?.let { item ->
+        DeleteActionItemDialog(
+            content = item.content,
+            isSubmitting = uiState.isMutatingMeeting,
+            onDismiss = { deletingActionItem = null },
+            onConfirm = {
+                deletingActionItem = null
+                viewModel.onDeleteActionItem(item.id)
             }
         )
     }
@@ -497,6 +551,7 @@ private fun SummaryTab(
     onTogglePlayAudio: () -> Unit,
     onAnalyzeAi: () -> Unit,
     onExportClick: (ExportFormat) -> Unit,
+    onEditInfoClick: () -> Unit,
     onFolderClick: () -> Unit,
     onAddAllToCalendar: () -> Unit
 ) {
@@ -587,26 +642,48 @@ private fun SummaryTab(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(MeetMindSpacing.heroPadding)) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.AutoAwesome,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "Tóm tắt bởi AI",
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            style = MaterialTheme.typography.labelSmall
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = "Tóm tắt bởi AI",
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                style = MaterialTheme.typography.labelSmall
+                            )
+                        }
+                    }
+                    Surface(
+                        onClick = onEditInfoClick,
+                        enabled = !isAnalyzingAi,
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Chỉnh sửa tiêu đề và tóm tắt",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(MeetMindSpacing.sm))
@@ -891,9 +968,39 @@ private fun speakerColor(name: String): Color {
 }
 
 @Composable
-private fun ActionItemsTab(items: List<ActionItemUi>, onToggle: (String) -> Unit) {
+private fun ActionItemsTab(
+    items: List<ActionItemUi>,
+    onToggle: (String) -> Unit,
+    onAddClick: () -> Unit,
+    onDeleteClick: (ActionItemUi) -> Unit
+) {
     if (items.isEmpty()) {
-        EmptyView("Cuộc họp này chưa có việc cần làm.")
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = MeetMindSpacing.screenHorizontal),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "Cuộc họp này chưa có việc cần làm.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.height(MeetMindSpacing.md))
+            FilledTonalButton(
+                onClick = onAddClick,
+                shape = CircleShape
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(6.dp))
+                Text("Thêm việc cần làm", style = MaterialTheme.typography.labelLarge)
+            }
+        }
         return
     }
     LazyColumn(
@@ -903,11 +1010,45 @@ private fun ActionItemsTab(items: List<ActionItemUi>, onToggle: (String) -> Unit
         ),
         verticalArrangement = Arrangement.spacedBy(MeetMindSpacing.groupGap)
     ) {
+        item(key = "action_items_header") {
+            val pendingCount = items.count { !it.done }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = MeetMindSpacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = if (pendingCount > 0) {
+                        "$pendingCount việc chưa hoàn thành"
+                    } else {
+                        "Đã hoàn thành tất cả (${items.size})"
+                    },
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                FilledTonalButton(
+                    onClick = onAddClick,
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("Thêm việc", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
         itemsIndexed(items, key = { _, item -> item.id }) { index, item ->
             ActionItemRow(
                 item = item,
                 shape = groupedItemShape(index = index, count = items.size),
-                onClick = { onToggle(item.id) }
+                onClick = { onToggle(item.id) },
+                onDeleteClick = { onDeleteClick(item) }
             )
         }
     }
@@ -917,7 +1058,8 @@ private fun ActionItemsTab(items: List<ActionItemUi>, onToggle: (String) -> Unit
 private fun ActionItemRow(
     item: ActionItemUi,
     shape: Shape,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDeleteClick: () -> Unit
 ) {
     val checkCorner by animateDpAsState(
         targetValue = if (item.done) 8.dp else 12.dp,
@@ -978,6 +1120,17 @@ private fun ActionItemRow(
                     text = "${item.assignee} · hạn ${item.dueLabel}",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall
+                )
+            }
+            IconButton(
+                onClick = onDeleteClick,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Delete,
+                    contentDescription = "Xóa việc cần làm",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

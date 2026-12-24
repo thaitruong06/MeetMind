@@ -1,5 +1,6 @@
 package com.team7.meetmind.domain.repository
 
+import com.team7.meetmind.domain.model.ActionItem
 import com.team7.meetmind.domain.model.CalendarEvent
 import com.team7.meetmind.domain.model.Folder
 import com.team7.meetmind.domain.model.Meeting
@@ -7,6 +8,7 @@ import com.team7.meetmind.domain.model.MeetingAiAnalysis
 import com.team7.meetmind.domain.model.MeetingDetail
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
+import java.time.LocalDate
 
 interface MeetingRepository {
     fun observeMeetings(): Flow<List<Meeting>>
@@ -19,6 +21,14 @@ interface MeetingRepository {
     suspend fun getFolders(): Result<List<Folder>>
     suspend fun getUpcomingEvents(): Result<List<CalendarEvent>>
     suspend fun setActionItemDone(actionItemId: String, done: Boolean): Result<Unit>
+    suspend fun updateMeetingInfo(meetingId: String, title: String, summary: String): Result<Unit>
+    suspend fun addActionItem(
+        meetingId: String,
+        content: String,
+        assignee: String,
+        dueDate: LocalDate?
+    ): Result<ActionItem>
+    suspend fun deleteActionItem(actionItemId: String): Result<Unit>
     suspend fun saveAiAnalysis(
         meetingId: String,
         startedAt: Instant,
