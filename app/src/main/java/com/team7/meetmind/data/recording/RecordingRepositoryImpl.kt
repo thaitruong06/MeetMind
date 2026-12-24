@@ -23,4 +23,7 @@ class RecordingRepositoryImpl(context: Context) : RecordingRepository {
         appContext.startService(Intent(appContext, MicrophoneRecordingService::class.java).setAction(action))
     }
     override fun stop() { appContext.startService(Intent(appContext, MicrophoneRecordingService::class.java).setAction(MicrophoneRecordingService.ACTION_STOP)) }
+    override fun consumeResult() {
+        RecordingSessionStore.clearResult()
+    }
 }
