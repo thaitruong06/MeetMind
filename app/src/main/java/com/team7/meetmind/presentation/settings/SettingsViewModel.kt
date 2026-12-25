@@ -8,6 +8,7 @@ import com.team7.meetmind.domain.model.SessionState
 import com.team7.meetmind.domain.usecase.auth.LogoutUseCase
 import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
 import com.team7.meetmind.domain.repository.AuthRepository
+import com.team7.meetmind.domain.repository.DeviceCalendarRepository
 import com.team7.meetmind.presentation.theme.ThemeMode
 import com.team7.meetmind.presentation.theme.ThemePreferences
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,7 +25,9 @@ data class SettingsUiState(
     val avatarBase64: String? = null,
     val isUpdatingAvatar: Boolean = false,
     val message: String? = null,
-    val themeMode: ThemeMode = ThemeMode.SYSTEM
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val calendarHasPermission: Boolean = false,
+    val calendarStatusSubtitle: String = "Đang kiểm tra trạng thái..."
 )
 
 class SettingsViewModel(
@@ -33,7 +36,8 @@ class SettingsViewModel(
     private val authRepository: AuthRepository,
     private val themePreferences: ThemePreferences,
     private val cloudSyncPreferences: CloudSyncPreferences,
-    private val firestore: FirebaseFirestore
+    private val firestore: FirebaseFirestore,
+    private val deviceCalendarRepository: DeviceCalendarRepository
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SettingsUiState())
@@ -52,6 +56,57 @@ class SettingsViewModel(
                     _uiState.update { it.copy(userLabel = session.user.label, avatarBase64 = session.user.avatarBase64) }
                 }
             }
+        }
+        refreshCalendarStatus()
+    }
+
+    fun refreshCalendarStatus(showFeedback: Boolean = false) {
+        viewModelScope.launch {
+            val status = runCatching { deviceCalendarRepository.getConnectionStatus() }
+                .getOrNull()
+            if (status == null || !status.hasPermission) {
+                _uiState.update {
+                    it.copy(
+                        calendarHasPermission = false,
+                        calendarStatusSubtitle = "Chưa cấp quyền · Chạm để kết nối Lịch máy"
+                    )
+                }
+            } else {
+                val subtitle = when {
+                    !status.accountName.isNullOrBlank() && status.isGoogleAccount ->
+                        "Đã kết nối · ${status.accountName}"
+                    !status.accountName.isNullOrBlank() ->
+                        "Đã kết nối lịch máy · ${status.accountName}"
+                    else ->
+                        "Đã cấp quyền · Chưa tìm thấy lịch Google có thể ghi"
+                }
+                _uiState.update {
+                    it.copy(
+                        calendarHasPermission = true,
+                        calendarStatusSubtitle = subtitle,
+                        message = if (showFeedback) subtitle else it.message
+                    )
+                }
+            }
+        }
+    }
+
+    fun onCalendarPermissionsResult(granted: Boolean) {
+        refreshCalendarStatus()
+        _uiState.update {
+            it.copy(
+                message = if (granted) {
+                    "Đã kết nối quyền truy cập Lịch thiết bị"
+                } else {
+                    "Cần cấp quyền Lịch để đồng bộ với Google Calendar"
+                }
+            )
+        }
+    }
+
+    fun onLanguageInfoClick() {
+        _uiState.update {
+            it.copy(message = "Nhận diện tiếng Việt offline bằng Sherpa-ONNX kết hợp Gemini AI chuẩn hóa thuật ngữ")
         }
     }
 

@@ -3,7 +3,9 @@ package com.team7.meetmind.presentation.calendar
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.team7.meetmind.domain.model.CalendarEvent
+import com.team7.meetmind.domain.repository.MeetingReminderScheduler
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.calendar.SetEventAutoRecordUseCase
 import com.team7.meetmind.domain.usecase.meeting.ObserveUpcomingEventsUseCase
 import com.team7.meetmind.presentation.common.toUserMessage
 import com.team7.meetmind.presentation.model.CalendarEventUi
@@ -26,7 +28,9 @@ data class CalendarUiState(
 
 class CalendarViewModel(
     private val observeUpcomingEvents: ObserveUpcomingEventsUseCase,
-    private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase
+    private val addEventsToDeviceCalendar: AddEventsToDeviceCalendarUseCase,
+    private val setEventAutoRecord: SetEventAutoRecordUseCase,
+    private val reminderScheduler: MeetingReminderScheduler
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(CalendarUiState())
@@ -51,6 +55,9 @@ class CalendarViewModel(
                 }
                 .collect { events ->
                     domainEvents = events
+                    events.filter { it.autoRecord }.forEach { event ->
+                        reminderScheduler.scheduleReminder(event, allowImmediateForOngoing = false)
+                    }
                     _uiState.update {
                         it.copy(
                             isLoading = false,
@@ -59,6 +66,48 @@ class CalendarViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun onToggleAutoRecord(eventId: String) {
+        val target = domainEvents.firstOrNull { it.id == eventId } ?: return
+        val nextValue = !target.autoRecord
+        updateLocalAutoRecord(eventId, nextValue)
+        viewModelScope.launch {
+            setEventAutoRecord(eventId, nextValue)
+                .onSuccess {
+                    if (nextValue) {
+                        reminderScheduler.scheduleReminder(
+                            target.copy(autoRecord = true),
+                            allowImmediateForOngoing = true
+                        )
+                        _uiState.update {
+                            it.copy(syncMessage = "Đã bật nhắc ghi âm cho \"${target.title}\"")
+                        }
+                    } else {
+                        reminderScheduler.cancelReminder(eventId)
+                        _uiState.update {
+                            it.copy(syncMessage = "Đã tắt nhắc ghi âm cho \"${target.title}\"")
+                        }
+                    }
+                }
+                .onFailure { error ->
+                    updateLocalAutoRecord(eventId, !nextValue)
+                    _uiState.update { it.copy(syncMessage = error.toUserMessage()) }
+                }
+        }
+    }
+
+    fun onNotificationPermissionDenied() {
+        _uiState.update {
+            it.copy(syncMessage = "Cần cấp quyền Thông báo để nhận lời nhắc ghi âm khi đến giờ họp")
+        }
+    }
+
+    private fun updateLocalAutoRecord(eventId: String, autoRecord: Boolean) {
+        domainEvents = domainEvents.map { if (it.id == eventId) it.copy(autoRecord = autoRecord) else it }
+        _uiState.update { state ->
+            state.copy(events = state.events.map { if (it.id == eventId) it.copy(autoRecord = autoRecord) else it })
         }
     }
 

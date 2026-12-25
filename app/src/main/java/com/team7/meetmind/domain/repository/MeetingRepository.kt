@@ -21,6 +21,7 @@ interface MeetingRepository {
     suspend fun getFolders(): Result<List<Folder>>
     suspend fun getUpcomingEvents(): Result<List<CalendarEvent>>
     suspend fun setActionItemDone(actionItemId: String, done: Boolean): Result<Unit>
+    suspend fun setCalendarEventAutoRecord(eventId: String, autoRecord: Boolean): Result<Unit>
     suspend fun updateMeetingInfo(meetingId: String, title: String, summary: String): Result<Unit>
     suspend fun addActionItem(
         meetingId: String,

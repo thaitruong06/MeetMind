@@ -306,6 +306,17 @@ class MeetingRepositoryImpl(
             Unit
         }.mapDataFailure()
 
+    override suspend fun setCalendarEventAutoRecord(
+        eventId: String,
+        autoRecord: Boolean
+    ): Result<Unit> = suspendRunCatching {
+        require(eventId.isNotBlank()) { "Mã sự kiện lịch không hợp lệ" }
+        userDoc().collection(CALENDAR_EVENTS).document(eventId)
+            .update("autoRecord", autoRecord)
+            .await()
+        Unit
+    }.mapDataFailure()
+
     override suspend fun updateMeetingInfo(
         meetingId: String,
         title: String,
