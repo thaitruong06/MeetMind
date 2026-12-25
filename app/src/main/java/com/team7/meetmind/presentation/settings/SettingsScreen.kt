@@ -1,5 +1,6 @@
 package com.team7.meetmind.presentation.settings
 
+import android.Manifest
 import android.util.Base64
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -23,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Logout
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.CloudSync
@@ -41,6 +43,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -54,6 +57,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
 import com.team7.meetmind.presentation.auth.components.SecondaryOutlinedButton
@@ -62,6 +68,7 @@ import com.team7.meetmind.presentation.common.MeetMindTopBar
 import com.team7.meetmind.presentation.navigation.Routes
 import com.team7.meetmind.presentation.theme.MeetMindMotion
 import com.team7.meetmind.presentation.theme.MeetMindSpacing
+import com.team7.meetmind.presentation.theme.StateSuccess
 import com.team7.meetmind.presentation.theme.ThemeMode
 import com.team7.meetmind.presentation.theme.groupedItemShape
 import org.koin.compose.viewmodel.koinViewModel
@@ -82,6 +89,28 @@ fun SettingsScreen(
                 ?: error("Không thể đọc ảnh đã chọn")
         }.onSuccess(viewModel::onAvatarSelected)
             .onFailure { viewModel.onAvatarReadFailed(it.message ?: "Không thể đọc ảnh đã chọn") }
+    }
+    val calendarPermissions = remember {
+        arrayOf(
+            Manifest.permission.READ_CALENDAR,
+            Manifest.permission.WRITE_CALENDAR
+        )
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val allGranted = calendarPermissions.all { permission -> grants[permission] == true }
+        viewModel.onCalendarPermissionsResult(allGranted)
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshCalendarStatus()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(uiState.message) {
         uiState.message?.let { snackbarHostState.showSnackbar(it); viewModel.clearMessage() }
@@ -273,16 +302,46 @@ fun SettingsScreen(
                     iconBg = MaterialTheme.colorScheme.secondaryContainer,
                     iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                     title = "Ngôn ngữ nhận diện",
-                    subtitle = "Tiếng Việt",
-                    shape = groupedItemShape(index = 1, count = 3)
+                    subtitle = "Tiếng Việt · Offline (Sherpa-ONNX) + Gemini AI",
+                    shape = groupedItemShape(index = 1, count = 3),
+                    onClick = viewModel::onLanguageInfoClick
                 )
                 SettingsRow(
                     icon = Icons.Outlined.CalendarMonth,
                     iconBg = MaterialTheme.colorScheme.tertiaryContainer,
                     iconTint = MaterialTheme.colorScheme.onTertiaryContainer,
                     title = "Kết nối Google Calendar",
-                    subtitle = "Chưa kết nối",
-                    shape = groupedItemShape(index = 2, count = 3)
+                    subtitle = uiState.calendarStatusSubtitle,
+                    shape = groupedItemShape(index = 2, count = 3),
+                    onClick = {
+                        if (!uiState.calendarHasPermission) {
+                            calendarPermissionLauncher.launch(calendarPermissions)
+                        } else {
+                            viewModel.refreshCalendarStatus(showFeedback = true)
+                        }
+                    },
+                    trailingContent = {
+                        if (uiState.calendarHasPermission) {
+                            Icon(
+                                imageVector = Icons.Filled.CheckCircle,
+                                contentDescription = "Đã kết nối",
+                                tint = StateSuccess,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = "Kết nối",
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+                    }
                 )
             }
 
@@ -326,13 +385,11 @@ private fun SettingsRow(
     iconTint: Color,
     title: String,
     subtitle: String,
-    shape: Shape
+    shape: Shape,
+    onClick: (() -> Unit)? = null,
+    trailingContent: (@Composable () -> Unit)? = null
 ) {
-    Surface(
-        shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        modifier = Modifier.fillMaxWidth()
-    ) {
+    val content: @Composable () -> Unit = {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -351,7 +408,27 @@ private fun SettingsRow(
                 Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyLarge)
                 Text(subtitle, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             }
+            if (trailingContent != null) {
+                Spacer(Modifier.width(MeetMindSpacing.xs))
+                trailingContent()
+            }
         }
+    }
+    if (onClick != null) {
+        Surface(
+            onClick = onClick,
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
+    } else {
+        Surface(
+            shape = shape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            modifier = Modifier.fillMaxWidth(),
+            content = content
+        )
     }
 }
 
