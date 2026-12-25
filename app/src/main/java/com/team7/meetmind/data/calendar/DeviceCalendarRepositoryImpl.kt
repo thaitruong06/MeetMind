@@ -9,6 +9,7 @@ import android.provider.CalendarContract
 import androidx.core.content.ContextCompat
 import com.team7.meetmind.core.suspendRunCatching
 import com.team7.meetmind.domain.model.CalendarEvent
+import com.team7.meetmind.domain.repository.CalendarConnectionStatus
 import com.team7.meetmind.domain.repository.CalendarSyncResult
 import com.team7.meetmind.domain.repository.DeviceCalendarRepository
 import kotlinx.coroutines.Dispatchers
@@ -24,6 +25,74 @@ class DeviceCalendarRepositoryImpl(
     context: Context
 ) : DeviceCalendarRepository {
     private val appContext = context.applicationContext
+
+    override suspend fun getConnectionStatus(): CalendarConnectionStatus =
+        withContext(Dispatchers.IO) {
+            if (!hasCalendarPermissions()) {
+                return@withContext CalendarConnectionStatus(hasPermission = false)
+            }
+
+            var bestScore = -1
+            var bestAccountName: String? = null
+            var bestDisplayName: String? = null
+            var bestIsGoogle = false
+
+            runCatching {
+                val projection = arrayOf(
+                    CalendarContract.Calendars._ID,
+                    CalendarContract.Calendars.ACCOUNT_NAME,
+                    CalendarContract.Calendars.ACCOUNT_TYPE,
+                    CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                    CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+                    CalendarContract.Calendars.IS_PRIMARY,
+                    CalendarContract.Calendars.VISIBLE
+                )
+                appContext.contentResolver.query(
+                    CalendarContract.Calendars.CONTENT_URI,
+                    projection,
+                    null,
+                    null,
+                    null
+                )?.use { cursor ->
+                    val accountNameCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
+                    val accountTypeCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)
+                    val displayNameCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                    val accessCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
+                    val primaryCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.IS_PRIMARY)
+                    val visibleCol = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
+
+                    while (cursor.moveToNext()) {
+                        val accessLevel = cursor.getInt(accessCol)
+                        if (accessLevel < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) continue
+
+                        val isPrimary = cursor.getInt(primaryCol) == 1
+                        val isVisible = cursor.getInt(visibleCol) == 1
+                        val isGoogle = cursor.getString(accountTypeCol) == GOOGLE_ACCOUNT_TYPE
+
+                        val score = when {
+                            isPrimary && isVisible && isGoogle -> 5
+                            isPrimary && isVisible -> 4
+                            isVisible && isGoogle -> 3
+                            isVisible -> 2
+                            else -> 1
+                        }
+                        if (score > bestScore) {
+                            bestScore = score
+                            bestAccountName = cursor.getString(accountNameCol)?.takeIf { it.isNotBlank() }
+                            bestDisplayName = cursor.getString(displayNameCol)?.takeIf { it.isNotBlank() }
+                            bestIsGoogle = isGoogle
+                        }
+                    }
+                }
+            }
+
+            CalendarConnectionStatus(
+                hasPermission = true,
+                accountName = bestAccountName,
+                calendarDisplayName = bestDisplayName,
+                isGoogleAccount = bestIsGoogle
+            )
+        }
 
     override suspend fun insertEvents(
         events: List<CalendarEvent>,
