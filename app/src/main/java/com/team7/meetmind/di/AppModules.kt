@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.team7.meetmind.data.ai.GeminiMeetingAnalyzer
 import com.team7.meetmind.data.ai.M4aPcmDecoder
 import com.team7.meetmind.data.ai.SherpaSpeechTranscriber
+import com.team7.meetmind.data.calendar.AndroidMeetingReminderScheduler
 import com.team7.meetmind.data.calendar.DeviceCalendarRepositoryImpl
 import com.team7.meetmind.data.export.AndroidMeetingExporter
 import com.team7.meetmind.data.local.CloudSyncPreferences
@@ -23,6 +24,7 @@ import com.team7.meetmind.domain.repository.MeetingRepository
 import com.team7.meetmind.domain.repository.FlashcardRepository
 import com.team7.meetmind.domain.repository.MeetingAiAnalyzer
 import com.team7.meetmind.domain.repository.MeetingExporter
+import com.team7.meetmind.domain.repository.MeetingReminderScheduler
 import com.team7.meetmind.domain.repository.SavedRecordingRepository
 import com.team7.meetmind.domain.repository.SpeechTranscriber
 import com.team7.meetmind.domain.repository.RecordingRepository
@@ -33,6 +35,7 @@ import com.team7.meetmind.domain.usecase.auth.ObserveSessionUseCase
 import com.team7.meetmind.domain.usecase.auth.RegisterUseCase
 import com.team7.meetmind.domain.usecase.auth.SendPasswordResetEmailUseCase
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.calendar.SetEventAutoRecordUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.AddActionItemUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
@@ -96,6 +99,7 @@ val dataModule = module {
     single<SpeechTranscriber> { SherpaSpeechTranscriber(androidContext(), get()) }
     single<MeetingAiAnalyzer> { GeminiMeetingAnalyzer() }
     single<DeviceCalendarRepository> { DeviceCalendarRepositoryImpl(androidContext()) }
+    single<MeetingReminderScheduler> { AndroidMeetingReminderScheduler(androidContext()) }
     single<MeetingExporter> { AndroidMeetingExporter(androidContext()) }
     single<SavedRecordingRepository> { SavedRecordingRepositoryImpl(androidContext(), get(), get()) }
 }
@@ -130,6 +134,7 @@ val domainModule = module {
     factoryOf(::AssignMeetingFolderUseCase)
     factoryOf(::ExportMeetingUseCase)
     factoryOf(::AddEventsToDeviceCalendarUseCase)
+    factoryOf(::SetEventAutoRecordUseCase)
 }
 
 /** Tầng presentation: ViewModel do Koin tạo và gắn với vòng đời màn hình. */
