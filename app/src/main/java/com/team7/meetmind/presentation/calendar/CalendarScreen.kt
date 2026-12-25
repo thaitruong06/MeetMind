@@ -2,6 +2,7 @@ package com.team7.meetmind.presentation.calendar
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -22,9 +23,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.outlined.NotificationsNone
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -38,7 +40,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
@@ -88,6 +92,34 @@ fun CalendarScreen(
             viewModel.onAddAllToDeviceCalendar()
         } else {
             calendarPermissionLauncher.launch(calendarPermissions)
+        }
+    }
+    var pendingReminderEventId by remember { mutableStateOf<String?>(null) }
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        val eventId = pendingReminderEventId
+        pendingReminderEventId = null
+        if (granted && eventId != null) {
+            viewModel.onToggleAutoRecord(eventId)
+        } else if (!granted) {
+            viewModel.onNotificationPermissionDenied()
+        }
+    }
+    val onToggleReminder: (CalendarEventUi) -> Unit = { event ->
+        if (!event.autoRecord && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                viewModel.onToggleAutoRecord(event.id)
+            } else {
+                pendingReminderEventId = event.id
+                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        } else {
+            viewModel.onToggleAutoRecord(event.id)
         }
     }
 
@@ -148,7 +180,7 @@ fun CalendarScreen(
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Text(
-                                    text = "Các cuộc họp có nhãn \"Tự ghi\" sẽ được MeetMind tự tạo bản ghi khi đến giờ.",
+                                    text = "Bật \"Nhắc ghi\" trên lịch họp để nhận thông báo khi đến giờ và mở thu âm biên bản AI chỉ với một chạm.",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -187,7 +219,12 @@ fun CalendarScreen(
                             }
                         }
                     }
-                    items(uiState.events, key = { it.id }) { event -> CalendarEventCard(event) }
+                    items(uiState.events, key = { it.id }) { event ->
+                        CalendarEventCard(
+                            event = event,
+                            onToggleAutoRecord = { onToggleReminder(event) }
+                        )
+                    }
                 }
             }
         }
@@ -195,7 +232,10 @@ fun CalendarScreen(
 }
 
 @Composable
-private fun CalendarEventCard(event: CalendarEventUi) {
+private fun CalendarEventCard(
+    event: CalendarEventUi,
+    onToggleAutoRecord: () -> Unit
+) {
     Surface(
         shape = RoundedCornerShape(22.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -244,29 +284,44 @@ private fun CalendarEventCard(event: CalendarEventUi) {
                     )
                 }
             }
-            if (event.autoRecord) {
-                Spacer(Modifier.width(MeetMindSpacing.sm))
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.tertiaryContainer
+            Spacer(Modifier.width(MeetMindSpacing.sm))
+            Surface(
+                onClick = onToggleAutoRecord,
+                shape = CircleShape,
+                color = if (event.autoRecord) {
+                    MaterialTheme.colorScheme.tertiaryContainer
+                } else {
+                    MaterialTheme.colorScheme.surfaceContainerHigh
+                }
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Mic,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(MeetMindSpacing.xxs))
-                        Text(
-                            text = "Tự ghi",
-                            color = MaterialTheme.colorScheme.onTertiaryContainer,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    }
+                    Icon(
+                        imageVector = if (event.autoRecord) {
+                            Icons.Filled.NotificationsActive
+                        } else {
+                            Icons.Outlined.NotificationsNone
+                        },
+                        contentDescription = null,
+                        tint = if (event.autoRecord) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Spacer(Modifier.width(MeetMindSpacing.xxs))
+                    Text(
+                        text = if (event.autoRecord) "Nhắc ghi" else "Bật nhắc",
+                        color = if (event.autoRecord) {
+                            MaterialTheme.colorScheme.onTertiaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }

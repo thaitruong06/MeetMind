@@ -34,17 +34,29 @@ import org.koin.compose.viewmodel.koinViewModel
  * đều tự đưa người dùng tới đúng màn hình mà không màn hình nào phải tự điều hướng.
  */
 @Composable
-fun MeetMindRoot(sessionViewModel: SessionViewModel = koinViewModel()) {
+fun MeetMindRoot(
+    openRecordingSignal: Long = 0L,
+    onOpenRecordingConsumed: () -> Unit = {},
+    sessionViewModel: SessionViewModel = koinViewModel()
+) {
     val session by sessionViewModel.sessionState.collectAsStateWithLifecycle()
 
     when (session) {
         SessionState.Loading -> SplashScreen()
-        else -> AppNavigation(session)
+        else -> AppNavigation(
+            session = session,
+            openRecordingSignal = openRecordingSignal,
+            onOpenRecordingConsumed = onOpenRecordingConsumed
+        )
     }
 }
 
 @Composable
-private fun AppNavigation(session: SessionState) {
+private fun AppNavigation(
+    session: SessionState,
+    openRecordingSignal: Long,
+    onOpenRecordingConsumed: () -> Unit
+) {
     val navController = rememberNavController()
     // Chỉ chốt màn hình khởi đầu một lần; các thay đổi sau đó do LaunchedEffect bên dưới xử lý.
     val startDestination = remember { if (session is SessionState.Authenticated) Routes.HOME else Routes.LOGIN }
@@ -58,6 +70,17 @@ private fun AppNavigation(session: SessionState) {
 
             session is SessionState.Unauthenticated && currentRoute != null && currentRoute !in Routes.AUTH_ROUTES ->
                 navController.navigate(Routes.LOGIN) { popUpTo(navController.graph.id) { inclusive = true } }
+        }
+    }
+
+    LaunchedEffect(session, openRecordingSignal, currentRoute) {
+        if (openRecordingSignal > 0L && session is SessionState.Authenticated && currentRoute != null) {
+            onOpenRecordingConsumed()
+            if (currentRoute != Routes.RECORDING) {
+                navController.navigate(Routes.RECORDING) {
+                    launchSingleTop = true
+                }
+            }
         }
     }
 
