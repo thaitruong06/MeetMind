@@ -41,6 +41,7 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -101,6 +102,7 @@ import java.io.File
 fun MeetingDetailScreen(
     meetingId: String,
     onBack: () -> Unit,
+    onOpenFlashcardDeck: (Long) -> Unit = {},
     viewModel: MeetingDetailViewModel = koinViewModel { parametersOf(meetingId) }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -182,6 +184,12 @@ fun MeetingDetailScreen(
     }
     LaunchedEffect(uiState.isDeleted) {
         if (uiState.isDeleted) onBack()
+    }
+    LaunchedEffect(uiState.generatedFlashcardDeckId) {
+        uiState.generatedFlashcardDeckId?.let { deckId ->
+            onOpenFlashcardDeck(deckId)
+            viewModel.onGeneratedFlashcardHandled()
+        }
     }
 
     Scaffold(
@@ -266,10 +274,12 @@ fun MeetingDetailScreen(
                             isPlayingAudio = uiState.isPlayingAudio,
                             isAnalyzingAi = uiState.isAnalyzingAi,
                             analysisStageMessage = uiState.analysisStageMessage,
+                            isGeneratingFlashcards = uiState.isGeneratingFlashcards,
                             exportingFormat = uiState.exportingFormat,
                             isSyncingCalendar = uiState.isSyncingCalendar,
                             onTogglePlayAudio = viewModel::onToggleAudioPlayback,
                             onAnalyzeAi = viewModel::onAnalyzeRecording,
+                            onGenerateFlashcards = viewModel::onGenerateFlashcards,
                             onExportClick = viewModel::onExportMeeting,
                             onEditInfoClick = { showEditInfoDialog = true },
                             onFolderClick = { showFolderDialog = true },
@@ -546,10 +556,12 @@ private fun SummaryTab(
     isPlayingAudio: Boolean,
     isAnalyzingAi: Boolean,
     analysisStageMessage: String?,
+    isGeneratingFlashcards: Boolean,
     exportingFormat: ExportFormat?,
     isSyncingCalendar: Boolean,
     onTogglePlayAudio: () -> Unit,
     onAnalyzeAi: () -> Unit,
+    onGenerateFlashcards: () -> Unit,
     onExportClick: (ExportFormat) -> Unit,
     onEditInfoClick: () -> Unit,
     onFolderClick: () -> Unit,
@@ -702,6 +714,43 @@ private fun SummaryTab(
                 isSyncing = isSyncingCalendar,
                 onAddAllClick = onAddAllToCalendar
             )
+        }
+
+        if (isAnalyzed) {
+            Spacer(Modifier.height(MeetMindSpacing.xl))
+            Text(
+                text = "Ôn tập kiến thức",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge
+            )
+            Spacer(Modifier.height(MeetMindSpacing.sm))
+            FilledTonalButton(
+                onClick = onGenerateFlashcards,
+                enabled = !isGeneratingFlashcards && !isAnalyzingAi,
+                shape = CircleShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                if (isGeneratingFlashcards) {
+                    CircularProgressIndicator(
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        strokeWidth = 2.dp,
+                        strokeCap = StrokeCap.Round,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
+                    Text("Đang tạo thẻ ghi nhớ AI...", style = MaterialTheme.typography.labelLarge)
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Style,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
+                    Text("Tạo Flashcard ôn tập bằng AI", style = MaterialTheme.typography.labelLarge)
+                }
+            }
         }
 
         Spacer(Modifier.height(MeetMindSpacing.xl))

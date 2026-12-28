@@ -9,6 +9,7 @@ import com.team7.meetmind.domain.model.Meeting
 import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.model.SavedRecording
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
+import com.team7.meetmind.domain.usecase.flashcard.GenerateMeetingFlashcardsUseCase
 import com.team7.meetmind.domain.usecase.meeting.AddActionItemUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalysisStage
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
@@ -47,6 +48,8 @@ data class MeetingDetailUiState(
     val shareSummaryText: String? = null,
     val isUpdatingFolder: Boolean = false,
     val isMutatingMeeting: Boolean = false,
+    val isGeneratingFlashcards: Boolean = false,
+    val generatedFlashcardDeckId: Long? = null,
     val isSyncingCalendar: Boolean = false,
     val isDeleting: Boolean = false,
     val isDeleted: Boolean = false,
@@ -68,7 +71,8 @@ class MeetingDetailViewModel(
     private val exportMeetingUseCase: ExportMeetingUseCase,
     private val updateMeetingInfoUseCase: UpdateMeetingInfoUseCase,
     private val addActionItemUseCase: AddActionItemUseCase,
-    private val deleteActionItemUseCase: DeleteActionItemUseCase
+    private val deleteActionItemUseCase: DeleteActionItemUseCase,
+    private val generateMeetingFlashcardsUseCase: GenerateMeetingFlashcardsUseCase
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(MeetingDetailUiState())
@@ -361,6 +365,40 @@ class MeetingDetailViewModel(
 
     fun onShareSummaryHandled() {
         _uiState.update { it.copy(shareSummaryText = null) }
+    }
+
+    fun onGenerateFlashcards() {
+        if (_uiState.value.isGeneratingFlashcards || _uiState.value.isAnalyzingAi) return
+        val currentDetail = domainDetail
+        if (currentDetail == null) {
+            _uiState.update { it.copy(transientMessage = "Chưa tải xong nội dung cuộc họp để tạo thẻ ghi nhớ") }
+            return
+        }
+        _uiState.update { it.copy(isGeneratingFlashcards = true, transientMessage = null) }
+        viewModelScope.launch {
+            generateMeetingFlashcardsUseCase(currentDetail)
+                .onSuccess { deckId ->
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingFlashcards = false,
+                            generatedFlashcardDeckId = deckId,
+                            transientMessage = "Đã tạo bộ thẻ ghi nhớ bằng AI"
+                        )
+                    }
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(
+                            isGeneratingFlashcards = false,
+                            transientMessage = error.message ?: "Không thể tạo thẻ ghi nhớ"
+                        )
+                    }
+                }
+        }
+    }
+
+    fun onGeneratedFlashcardHandled() {
+        _uiState.update { it.copy(generatedFlashcardDeckId = null) }
     }
 
     fun onUpdateMeetingInfo(title: String, summary: String, onSaved: () -> Unit = {}) {
