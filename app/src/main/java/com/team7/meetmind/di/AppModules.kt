@@ -36,6 +36,9 @@ import com.team7.meetmind.domain.usecase.auth.RegisterUseCase
 import com.team7.meetmind.domain.usecase.auth.SendPasswordResetEmailUseCase
 import com.team7.meetmind.domain.usecase.calendar.AddEventsToDeviceCalendarUseCase
 import com.team7.meetmind.domain.usecase.calendar.SetEventAutoRecordUseCase
+import com.team7.meetmind.domain.usecase.flashcard.GenerateMeetingFlashcardsUseCase
+import com.team7.meetmind.domain.usecase.flashcard.ObserveDecksUseCase
+import com.team7.meetmind.domain.usecase.flashcard.ReviewFlashcardUseCase
 import com.team7.meetmind.domain.usecase.recordings.ManageSavedRecordingsUseCase
 import com.team7.meetmind.domain.usecase.meeting.AddActionItemUseCase
 import com.team7.meetmind.domain.usecase.meeting.AnalyzeRecordingUseCase
@@ -60,6 +63,7 @@ import com.team7.meetmind.presentation.auth.ForgotPasswordViewModel
 import com.team7.meetmind.presentation.auth.LoginViewModel
 import com.team7.meetmind.presentation.auth.RegisterViewModel
 import com.team7.meetmind.presentation.calendar.CalendarViewModel
+import com.team7.meetmind.presentation.flashcard.FlashcardViewModel
 import com.team7.meetmind.presentation.folders.FoldersViewModel
 import com.team7.meetmind.presentation.home.HomeViewModel
 import com.team7.meetmind.presentation.meetingdetail.MeetingDetailViewModel
@@ -135,6 +139,9 @@ val domainModule = module {
     factoryOf(::ExportMeetingUseCase)
     factoryOf(::AddEventsToDeviceCalendarUseCase)
     factoryOf(::SetEventAutoRecordUseCase)
+    factoryOf(::GenerateMeetingFlashcardsUseCase)
+    factoryOf(::ReviewFlashcardUseCase)
+    factoryOf(::ObserveDecksUseCase)
 }
 
 /** Tầng presentation: ViewModel do Koin tạo và gắn với vòng đời màn hình. */
@@ -150,6 +157,7 @@ val presentationModule = module {
     viewModelOf(::FoldersViewModel)
     viewModelOf(::SearchViewModel)
     viewModelOf(::CalendarViewModel)
+    viewModelOf(::FlashcardViewModel) // nhận initialDeckId qua parametersOf(...)
     viewModelOf(::SettingsViewModel)
 }
 
