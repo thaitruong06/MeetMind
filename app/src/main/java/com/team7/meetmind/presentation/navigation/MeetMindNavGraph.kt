@@ -17,6 +17,7 @@ import com.team7.meetmind.presentation.auth.ForgotPasswordScreen
 import com.team7.meetmind.presentation.auth.LoginScreen
 import com.team7.meetmind.presentation.auth.RegisterScreen
 import com.team7.meetmind.presentation.calendar.CalendarScreen
+import com.team7.meetmind.presentation.flashcard.FlashcardScreen
 import com.team7.meetmind.presentation.folders.FoldersScreen
 import com.team7.meetmind.presentation.home.HomeScreen
 import com.team7.meetmind.presentation.meetingdetail.MeetingDetailScreen
@@ -120,7 +121,8 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
                 onMeetingClick = { id -> navController.navigate(Routes.meetingDetail(id)) },
                 onSearchClick = { navController.navigate(Routes.SEARCH) },
                 onRecordClick = { navController.navigate(Routes.RECORDING) },
-                onNavigate = navigateToTab
+                onNavigate = navigateToTab,
+                onFlashcardsClick = { navController.navigate(Routes.FLASHCARDS) }
             )
         }
         composable(Routes.FOLDERS) {
@@ -168,12 +170,32 @@ private fun MeetMindNavGraph(navController: NavHostController, startDestination:
                 onMeetingClick = { id -> navController.navigate(Routes.meetingDetail(id)) }
             )
         }
+        composable(Routes.FLASHCARDS) {
+            FlashcardScreen(
+                initialDeckId = -1L,
+                onBack = { navController.popBackStack() }
+            )
+        }
+        composable(
+            route = Routes.FLASHCARD_DECK,
+            arguments = listOf(navArgument("deckId") { type = NavType.LongType })
+        ) { backStackEntry ->
+            val deckId = backStackEntry.arguments?.getLong("deckId") ?: -1L
+            FlashcardScreen(
+                initialDeckId = deckId,
+                onBack = { navController.popBackStack() }
+            )
+        }
         composable(
             route = Routes.MEETING_DETAIL,
             arguments = listOf(navArgument("meetingId") { type = NavType.StringType })
         ) { backStackEntry ->
             val meetingId = backStackEntry.arguments?.getString("meetingId").orEmpty()
-            MeetingDetailScreen(meetingId = meetingId, onBack = { navController.popBackStack() })
+            MeetingDetailScreen(
+                meetingId = meetingId,
+                onBack = { navController.popBackStack() },
+                onOpenFlashcardDeck = { deckId -> navController.navigate(Routes.flashcardDeck(deckId)) }
+            )
         }
     }
 }
