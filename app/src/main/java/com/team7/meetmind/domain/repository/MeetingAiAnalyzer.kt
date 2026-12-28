@@ -1,6 +1,8 @@
 package com.team7.meetmind.domain.repository
 
+import com.team7.meetmind.domain.model.GeneratedFlashcard
 import com.team7.meetmind.domain.model.MeetingAiAnalysis
+import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.model.RawTranscriptSegment
 import java.time.Instant
 
@@ -14,4 +16,6 @@ interface MeetingAiAnalyzer {
         meetingStartedAt: Instant,
         fallbackTitle: String
     ): Result<MeetingAiAnalysis>
+
+    suspend fun generateFlashcards(detail: MeetingDetail): Result<List<GeneratedFlashcard>>
 }

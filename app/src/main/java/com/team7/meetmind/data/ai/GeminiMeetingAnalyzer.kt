@@ -10,7 +10,9 @@ import com.team7.meetmind.core.suspendRunCatching
 import com.team7.meetmind.domain.model.AnalyzedActionItem
 import com.team7.meetmind.domain.model.AnalyzedCalendarEvent
 import com.team7.meetmind.domain.model.AnalyzedTranscriptLine
+import com.team7.meetmind.domain.model.GeneratedFlashcard
 import com.team7.meetmind.domain.model.MeetingAiAnalysis
+import com.team7.meetmind.domain.model.MeetingDetail
 import com.team7.meetmind.domain.model.RawTranscriptSegment
 import com.team7.meetmind.domain.repository.MeetingAiAnalyzer
 import kotlinx.coroutines.Dispatchers
@@ -50,6 +52,17 @@ class GeminiMeetingAnalyzer : MeetingAiAnalyzer {
         )
     }
 
+    private val flashcardModel: GenerativeModel by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
+            modelName = MODEL_NAME,
+            generationConfig = generationConfig {
+                temperature = 0.3f
+                responseMimeType = "application/json"
+                responseSchema = buildFlashcardResponseSchema()
+            }
+        )
+    }
+
     override suspend fun analyze(
         segments: List<RawTranscriptSegment>,
         meetingStartedAt: Instant,
@@ -77,6 +90,41 @@ class GeminiMeetingAnalyzer : MeetingAiAnalyzer {
             zone = zone
         )
     }
+
+    override suspend fun generateFlashcards(detail: MeetingDetail): Result<List<GeneratedFlashcard>> =
+        suspendRunCatching {
+            val hasContent = detail.meeting.summary.isNotBlank() ||
+                detail.transcript.isNotEmpty() ||
+                detail.actionItems.isNotEmpty()
+            if (!hasContent) {
+                error("Cuộc họp chưa có nội dung tóm tắt hoặc transcript để tạo thẻ ghi nhớ")
+            }
+
+            val prompt = buildFlashcardsPrompt(detail)
+            val rawResponse = withContext(Dispatchers.IO) {
+                flashcardModel.generateContent(prompt).text.orEmpty()
+            }
+            val cleanedJson = stripMarkdownFences(rawResponse)
+            if (cleanedJson.isBlank()) {
+                error("AI không trả về dữ liệu thẻ ghi nhớ")
+            }
+
+            val payload = json.decodeFromString<AiFlashcardsPayload>(cleanedJson)
+            val cards = payload.cards
+                .mapNotNull { item ->
+                    val front = item.front.trim()
+                    val back = item.back.trim()
+                    if (front.isEmpty() || back.isEmpty()) null
+                    else GeneratedFlashcard(front = front, back = back)
+                }
+                .distinctBy { it.front.lowercase(Locale.getDefault()) }
+                .take(MAX_GENERATED_FLASHCARDS)
+
+            if (cards.isEmpty()) {
+                error("AI không tạo được thẻ ghi nhớ nào từ cuộc họp này")
+            }
+            cards
+        }
 
     private fun buildPrompt(
         segments: List<RawTranscriptSegment>,
@@ -116,6 +164,55 @@ class GeminiMeetingAnalyzer : MeetingAiAnalyzer {
             $transcriptText
         """.trimIndent()
     }
+
+    private fun buildFlashcardsPrompt(detail: MeetingDetail): String {
+        val sb = StringBuilder()
+        sb.appendLine("Bạn là trợ lý học tập và ghi nhớ thông minh của ứng dụng MeetMind.")
+        sb.appendLine("Dựa trên nội dung cuộc họp / bài giảng dưới đây, hãy tạo từ 5 đến 10 thẻ Flashcard hỏi–đáp ngắn gọn, súc tích bằng tiếng Việt để người dùng ôn tập kiến thức cốt lõi.")
+        sb.appendLine("Yêu cầu:")
+        sb.appendLine("- Mỗi thẻ gồm `front` (câu hỏi hoặc khái niệm ngắn gọn) và `back` (câu trả lời chính xác, dễ nhớ trong 1–3 câu).")
+        sb.appendLine("- Ưu tiên các quyết định quan trọng, khái niệm chính, số liệu, mốc thời gian và đầu việc trọng tâm.")
+        sb.appendLine("- Không lặp lại câu hỏi giống nhau.")
+        sb.appendLine()
+        sb.appendLine("Tiêu đề: ${detail.meeting.title.ifBlank { "Cuộc họp" }}")
+        if (detail.meeting.summary.isNotBlank()) {
+            sb.appendLine()
+            sb.appendLine("Tóm tắt:")
+            sb.appendLine(detail.meeting.summary)
+        }
+        if (detail.actionItems.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("Việc cần làm:")
+            detail.actionItems.take(15).forEach { item ->
+                sb.appendLine("- ${item.content} (Phụ trách: ${item.assignee})")
+            }
+        }
+        if (detail.transcript.isNotEmpty()) {
+            sb.appendLine()
+            sb.appendLine("Trích đoạn transcript:")
+            val excerpt = detail.transcript
+                .take(MAX_TRANSCRIPT_LINES_FOR_FLASHCARDS)
+                .joinToString("\n") { line ->
+                    "[${formatClock(line.startSeconds)}] ${line.speaker}: ${line.text.trim()}"
+                }
+                .take(MAX_TRANSCRIPT_CHARS_FOR_FLASHCARDS)
+            sb.appendLine(excerpt)
+        }
+        return sb.toString().trimIndent()
+    }
+
+    private fun buildFlashcardResponseSchema(): Schema = Schema.obj(
+        properties = mapOf(
+            "cards" to Schema.array(
+                Schema.obj(
+                    properties = mapOf(
+                        "front" to Schema.string("Câu hỏi hoặc khái niệm ở mặt trước thẻ"),
+                        "back" to Schema.string("Câu trả lời ngắn gọn ở mặt sau thẻ")
+                    )
+                )
+            )
+        )
+    )
 
     private fun buildResponseSchema(): Schema = Schema.obj(
         properties = mapOf(
@@ -274,10 +371,24 @@ class GeminiMeetingAnalyzer : MeetingAiAnalyzer {
         val endsAtIso: String = ""
     )
 
+    @Serializable
+    private data class AiFlashcardsPayload(
+        val cards: List<AiFlashcardItemPayload> = emptyList()
+    )
+
+    @Serializable
+    private data class AiFlashcardItemPayload(
+        val front: String = "",
+        val back: String = ""
+    )
+
     private companion object {
         const val MODEL_NAME = "gemini-3.5-flash-lite"
         const val DEFAULT_SPEAKER = "Người nói 1"
         const val DEFAULT_ASSIGNEE = "Chưa giao"
         const val DEFAULT_EVENT_DURATION_SECONDS = 3600L
+        const val MAX_GENERATED_FLASHCARDS = 12
+        const val MAX_TRANSCRIPT_LINES_FOR_FLASHCARDS = 60
+        const val MAX_TRANSCRIPT_CHARS_FOR_FLASHCARDS = 6_000
     }
 }

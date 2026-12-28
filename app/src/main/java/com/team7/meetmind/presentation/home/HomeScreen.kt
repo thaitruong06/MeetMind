@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Style
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +64,7 @@ fun HomeScreen(
     onSearchClick: () -> Unit,
     onRecordClick: () -> Unit,
     onNavigate: (String) -> Unit,
+    onFlashcardsClick: () -> Unit = {},
     viewModel: HomeViewModel = koinViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -119,6 +121,21 @@ fun HomeScreen(
                         )
                     }
                     Spacer(Modifier.width(MeetMindSpacing.sm))
+                    Surface(
+                        onClick = onFlashcardsClick,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Style,
+                                contentDescription = "Thẻ ghi nhớ",
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(MeetMindSpacing.xs))
                     Surface(
                         onClick = onSearchClick,
                         shape = RoundedCornerShape(16.dp),
