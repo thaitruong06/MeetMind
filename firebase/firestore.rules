@@ -1,0 +1,49 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isNonEmptyString(value) {
+      return value is string && value.size() > 0;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isOwner(userId);
+
+      match /folders/{folderId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && isNonEmptyString(request.resource.data.name);
+      }
+
+      match /meetings/{meetingId} {
+        allow read, write: if isOwner(userId);
+
+        match /transcriptLines/{lineId} {
+          allow read, write: if isOwner(userId);
+        }
+      }
+
+      match /actionItems/{itemId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /calendarEvents/{eventId} {
+        allow read, write: if isOwner(userId);
+      }
+    }
+
+    // Từ chối mặc định mọi đường dẫn khác ngoài phạm vi tài khoản người dùng.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
