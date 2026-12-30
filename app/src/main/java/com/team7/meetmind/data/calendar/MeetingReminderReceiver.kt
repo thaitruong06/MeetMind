@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.team7.meetmind.MainActivity
+import com.team7.meetmind.R
 import com.team7.meetmind.domain.repository.MeetingReminderScheduler
 
 class MeetingReminderReceiver : BroadcastReceiver() {
@@ -48,14 +49,14 @@ class MeetingReminderReceiver : BroadcastReceiver() {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setSmallIcon(R.drawable.ic_stat_meetmind)
             .setContentTitle("Đến giờ họp: $eventTitle")
             .setContentText("Chạm để mở MeetMind và bắt đầu ghi âm biên bản AI")
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .addAction(android.R.drawable.ic_btn_speak_now, "Ghi âm ngay", contentIntent)
+            .addAction(R.drawable.ic_stat_meetmind, "Ghi âm ngay", contentIntent)
             .build()
 
         manager.notify(NOTIFICATION_BASE_ID + (requestCode and 0x7FFF), notification)
